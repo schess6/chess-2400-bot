@@ -1,0 +1,66 @@
+{
+ "build": 2,
+ "label": "v13 (artifact 1797526397-cc03)",
+ "files": {
+  "fonts/029a01e5155c.woff2": {
+   "sha256": "b2b0a656e1a3470148e74a10099eed88b5372a5faf4b3e8a3fbee258ffce1520",
+   "size": 2752
+  },
+  "fonts/2151b3f522d0.woff2": {
+   "sha256": "76a4a889036883620b3e9ab9c0e85f99a552c0000aed015dfffd1e8619da91eb",
+   "size": 1224
+  },
+  "fonts/45e0c291ac40.woff2": {
+   "sha256": "9303c34576cadca82534627b46f634e3f677db2a4e3535e2f61a977334141434",
+   "size": 7920
+  },
+  "fonts/7a07405457fb.woff2": {
+   "sha256": "b959ec00d64ac7dcf5c3a17641f7d7704c1fedbfe2e8bb0a7e11bd3e9b67ca86",
+   "size": 42888
+  },
+  "fonts/81102a44f92c.woff2": {
+   "sha256": "7a0049db01fdd8fc7af7ef36675862a72a5c76d0cb45ae63c9f5b6f1b769dac7",
+   "size": 74572
+  },
+  "fonts/8ec073407e49.woff2": {
+   "sha256": "a75c792f980dc1dbe0e85efb721808267e32d2e7ef6c4a99d525c842d8712a08",
+   "size": 85856
+  },
+  "fonts/ad60be9c2782.woff2": {
+   "sha256": "4c98b9d490d1698ec95f2ff17a6c7d0e72691864c0c5d7bc2a2c161b45afe5ad",
+   "size": 90096
+  },
+  "fonts/b86f239c154f.woff2": {
+   "sha256": "d092fdeb6a2ff065908926c05bcfd9f07fded03a0c02431657e7eea8ad4cf7ba",
+   "size": 6464
+  },
+  "fonts/c7fab3aac168.woff2": {
+   "sha256": "ddcd510a19baeca9767878cd49e3923fd7c003ba2cec89212a758eace99bcc53",
+   "size": 10292
+  },
+  "fonts/d2e8797545bd.woff2": {
+   "sha256": "a4c19130e098ed61942ab5d887a73697baf7cbd48c3927356dc1821e7c6a33de",
+   "size": 235448
+  },
+  "fonts/e1ed4dcbd739.woff2": {
+   "sha256": "e65711486b93fdc7683ea3c64e713fa0224a93e444ec97e323917e61ebd17772",
+   "size": 34364
+  },
+  "fonts/e4402a057c3f.woff2": {
+   "sha256": "93b3fdd6ded70837e67eb686a5ed3a896b03d0cd5f7e4be62f07a4efeaebfcfd",
+   "size": 29528
+  },
+  "fonts/edcdc8d39671.woff2": {
+   "sha256": "cb0aa78eef73dfb083068a56ba321a4a5cc9841721d261ea8ab5f549db8c7e18",
+   "size": 77224
+  },
+  "fonts/fonts.css": {
+   "sha256": "ef6317dcbdc27f974efd6e79c388511489095b187ccfa15ae0e7497e6a33c2ab",
+   "size": 7589
+  },
+  "index.html": {
+   "sha256": "8e37cf997a1500c541fc7189302d5a22eda927297791d18a113c40281fa53692",
+   "size": 150152
+  }
+ }
+}

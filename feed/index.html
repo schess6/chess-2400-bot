@@ -1,0 +1,2981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess against a 2400 bot</title>
+<meta name="claude:search" content="A playable chess board in the browser against a computer opponent tuned to play like a strong 2300 to 2400 rated human rather than a perfect engine. Drag or tap pieces to move, choose whether the bot plays White or Black, and follow the game on a handwritten tournament scoresheet with take back, flip and new game controls. Green and ivory tournament board on a pale hall-grey page, like an over-the-board club game.">
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e4e7e9,#1a2226);--ink:light-dark(#1d262b,#e6ebee);--mute:light-dark(#56636b,#9fadb5);--line:light-dark(#c6cdd1,#33424a);
+--light:#eeeddf;--dark:#57805f;--frame:#2f4a36;--red:#c8322b;
+--paper:#fbfbf8;--rule:#bccfe2;--margin:#d6534a;--pen:#23408e;--pmute:#6f7b84;
+--sel:rgba(246,214,90,.62);--last:rgba(246,214,90,.42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+.top{max-width:1200px;margin:0 auto;padding:22px 16px 6px}
+h1{font-size:clamp(34px,5.4vw,52px);line-height:1.02;margin:0;font-weight:800;font-stretch:72%;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:6px 0 0;font-size:16px;max-width:60ch}
+.wrap{max-width:1200px;margin:0 auto;padding:14px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.boardcol{display:flex;flex-direction:column;gap:6px}
+.bar,#board{width:min(100%,700px,calc(100vh - 200px));min-width:280px}
+.bar{display:flex;align-items:center;gap:10px;padding:4px 0}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);font-family:'Noto Sans Symbols 2',sans-serif;font-size:22px;line-height:1}
+.who{display:flex;flex-direction:column;line-height:1.15}
+.who span{font-weight:700;font-stretch:90%}
+.who small{color:var(--mute);font-size:13px}
+.caps{margin-left:auto;font-family:'Noto Sans Symbols 2',sans-serif;font-size:19px;color:var(--mute);letter-spacing:-3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caps b{font-family:Archivo,sans-serif;font-size:13px;letter-spacing:0;margin-left:8px;color:var(--ink);font-weight:700}
+/* bot clock: ticks while it thinks */
+.dots{display:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);position:relative;margin-left:2px;flex:none}
+.dots.on{display:inline-block}
+.dots i{display:none}
+.dots::before{content:'';position:absolute;left:50%;bottom:50%;width:2px;height:8px;margin-left:-1px;background:var(--red);transform-origin:50% 100%;animation:tick 1s steps(8) infinite}
+@keyframes tick{to{transform:rotate(360deg)}}
+#board{position:relative;aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border:10px solid var(--frame);border-radius:4px;box-shadow:0 18px 40px -18px rgba(20,40,28,.55);touch-action:none;user-select:none;-webkit-user-select:none;container-type:inline-size;background:var(--frame)}
+.sq{position:relative;display:grid;place-items:center}
+.sq.l{background:var(--light)}.sq.d{background:var(--dark)}
+.sq.last::before,.sq.sel::before,.sq.hov::before{content:'';position:absolute;inset:0}
+.sq.last::before{background:var(--last)}
+.sq.sel::before{background:var(--sel)}
+.sq.hov::before{box-shadow:inset 0 0 0 .6cqw rgba(255,255,255,.9)}
+.sq.chk{background-image:radial-gradient(circle,rgba(200,50,43,1) 0%,rgba(200,50,43,.65) 38%,rgba(200,50,43,0) 72%)}
+.sq.dot::after{content:'';position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(18,38,24,.3)}
+.sq.cap::after{content:'';position:absolute;inset:3%;border-radius:50%;box-shadow:inset 0 0 0 .6cqw rgba(18,38,24,.34)}
+.co{position:absolute;font-size:max(10px,1.55cqw);font-weight:700;line-height:1;pointer-events:none}
+.co.r{top:4%;left:5%}.co.f{bottom:4%;right:6%}
+.sq.l .co{color:var(--dark)}.sq.d .co{color:var(--light)}
+.pc{position:relative;z-index:2;font-family:'Noto Sans Symbols 2','Segoe UI Symbol','DejaVu Sans',sans-serif;font-size:10.3cqw;line-height:1;cursor:grab;paint-order:stroke fill;filter:drop-shadow(0 .3cqw .2cqw rgba(0,0,0,.28))}
+.pc.w{color:#fffdf6;-webkit-text-stroke:.3cqw #1d262b}
+.pc.b{color:#1d262b;-webkit-text-stroke:.12cqw #47555d}
+.pc.ghost{position:absolute;z-index:20;pointer-events:none;transform:translate(-50%,-58%) scale(1.14);cursor:grabbing;filter:drop-shadow(0 1.4cqw .9cqw rgba(0,0,0,.4))}
+.pc.lifted{opacity:.25}
+.anim{transition:transform .22s cubic-bezier(.3,.7,.3,1)}
+#promo{position:absolute;inset:0;z-index:30;background:rgba(29,38,43,.55);display:none;place-items:center}
+#promo.on{display:grid}
+#promo div{display:flex;gap:8px;background:var(--paper);padding:10px;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#promo button{width:13cqw;height:13cqw;min-width:48px;min-height:48px;border-radius:6px;border:1px solid #d5d9dc;background:var(--light);cursor:pointer;display:grid;place-items:center}
+#promo button .pc{font-size:10cqw;cursor:pointer}
+#over{position:absolute;inset:0;z-index:25;display:none;place-items:center;background:rgba(29,38,43,.38)}
+#over.on{display:grid}
+#over div{background:var(--paper);color:#1d262b;border-radius:8px;padding:20px 24px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.35);max-width:82%}
+#over strong{display:block;font-size:26px;font-weight:800;font-stretch:75%;line-height:1.1;margin-bottom:6px}
+#over p{margin:0 0 14px;color:var(--pmute)}
+/* the scoresheet */
+aside{display:flex;flex-direction:column;gap:16px}
+.sheet{background:var(--paper);color:#1d262b;border-radius:3px;box-shadow:0 1px 0 #d5d9dc,0 16px 34px -20px rgba(0,0,0,.45);padding:16px 18px 14px 18px;position:relative}
+.sheet h2{margin:0;font-size:22px;font-weight:800;font-stretch:72%;line-height:1.1}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px;font-size:13px;color:var(--pmute)}
+.players b{display:block;font-family:Caveat,cursive;font-size:24px;font-weight:700;color:var(--pen);line-height:1.1;border-bottom:1px solid var(--rule)}
+#moves{list-style:none;margin:6px 0 0;padding:0;max-height:330px;overflow-y:auto;font-variant-numeric:tabular-nums;border-top:2px solid #1d262b}
+#moves li{display:grid;grid-template-columns:34px 1fr 1fr;height:31px;align-items:end;border-bottom:1px solid var(--rule)}
+#moves .n{font-size:12px;color:var(--pmute);font-weight:600;align-self:center;border-right:1.5px solid var(--margin);height:100%;display:flex;align-items:center}
+#moves span:not(.n){font-family:Caveat,cursive;font-size:23px;font-weight:700;color:var(--pen);padding-left:10px;line-height:1.25}
+#moves span:nth-child(3){border-left:1px solid var(--rule)}
+#moves .cur{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
+.result{margin:10px 0 0;font-size:13px;color:var(--pmute);display:flex;justify-content:space-between;gap:8px}
+.result b{font-family:Caveat,cursive;font-size:22px;color:var(--pen);font-weight:700}
+#status{font-weight:700;font-size:18px;min-height:27px;font-stretch:90%}
+.lbl{font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:600}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{min-height:46px;border:0;background:transparent;cursor:pointer;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button span{font-family:'Noto Sans Symbols 2',sans-serif;font-size:22px;font-weight:400}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns button,#over button{min-height:44px;border-radius:6px;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600;padding:0 12px}
+.btns button:hover:not(:disabled){border-color:var(--ink)}
+.btns button.main,#over button{background:var(--dark);color:#fff;border-color:var(--dark)}
+#over button{min-width:140px}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.foot{display:flex;gap:14px;flex-wrap:wrap}
+.foot button{background:none;border:0;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 0;min-height:44px}
+#pgnbox{display:none;width:100%;min-height:90px;background:var(--paper);color:#1d262b;border:1px solid var(--line);border-radius:4px;font:13px/1.4 ui-monospace,monospace;padding:8px}
+.btns .wide{grid-column:span 2}
+.btns button.on{background:var(--red);border-color:var(--red);color:#fff}
+#board.editing{border-color:var(--red)}
+#editbar{display:none;flex-direction:column;gap:8px;border:2px solid var(--red);border-radius:6px;padding:10px 12px}
+#editbar.on{display:flex}
+#editbar p{margin:0;font-size:14px}
+#editbar .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#editbar .row span{font-size:14px;color:var(--mute);font-weight:600}
+#editbar .row button{min-height:40px;border-radius:6px;border:1.5px solid var(--line);background:transparent;cursor:pointer;font-weight:600;padding:0 12px}
+#editbar .row button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#editbar .row button.main{background:var(--dark);color:#fff;border-color:var(--dark)}
+#editmsg{color:var(--red);font-weight:600;min-height:0}
+.opcard{background:var(--paper);color:#1d262b;border-radius:3px;box-shadow:0 1px 0 #d5d9dc,0 16px 34px -20px rgba(0,0,0,.45);padding:12px 18px 12px;border-left:4px solid var(--margin)}
+.opcard .lbl{color:var(--pmute);margin:0 0 2px;font-size:13px}
+.opcard b{display:block;font-size:19px;font-weight:800;font-stretch:78%;line-height:1.15}
+.opline{margin:6px 0 0;font-family:Caveat,cursive;font-size:21px;font-weight:700;color:var(--pen);line-height:1.2}
+.opstate{margin:6px 0 0;font-size:13px;color:var(--pmute)}
+.note{font-size:13px;color:var(--mute);margin:0;max-width:52ch}
+@media(prefers-reduced-motion:reduce){.anim{transition:none}.dots::before{animation:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Play a 2400</h1>
+  <p class="sub">A bot that plays like a strong 2300 to 2400 rated human: sound and varied, but not perfect. Drag or tap a piece to move.</p>
+</div>
+<main class="wrap">
+  <section class="boardcol">
+    <div class="bar" id="topbar"><div class="av" id="topav">♚</div><div class="who"><span id="topname">Bot</span><small id="topsub">plays like a 2300 to 2400 human</small></div><span class="dots" id="dots" aria-hidden="true"><i></i><i></i><i></i></span><div class="caps" id="topcaps"></div></div>
+    <div id="board" aria-label="Chess board">
+      <div id="promo"><div id="promochoices"></div></div>
+      <div id="over"><div><strong id="overtitle"></strong><p id="overtext"></p><button id="overnew" type="button">Play again</button></div></div>
+    </div>
+    <div class="bar" id="botbar"><div class="av" id="botav">♔</div><div class="who"><span id="botname">You</span><small id="botsub">your move</small></div><div class="caps" id="botcaps"></div></div>
+  </section>
+  <aside>
+    <div id="status" aria-live="polite">Your move</div>
+    <div>
+      <p class="lbl" id="seglbl">Bot plays</p>
+      <div class="seg" role="group" aria-labelledby="seglbl">
+        <button type="button" id="botW" aria-pressed="false"><span>♔</span>White</button>
+        <button type="button" id="botB" aria-pressed="true"><span>♚</span>Black</button>
+      </div>
+      <p class="hint">You get the other color. Picking a side starts a new game, and when the bot is White it moves first.</p>
+    </div>
+    <div class="btns">
+      <button type="button" class="main" id="newgame">New game</button>
+      <button type="button" id="takeback">Take back</button>
+      <button type="button" id="flip">Flip board</button>
+      <button type="button" id="resign">Resign</button>
+      <button type="button" id="edit" class="wide">Move pieces freely</button>
+    </div>
+    <div id="editbar" role="group" aria-label="Board editing">
+      <p>Drag any piece, either color, to any square. Drag a piece off the board to remove it.</p>
+      <div class="row"><span>Next to move:</span><button type="button" id="nextYou" aria-pressed="true">You</button><button type="button" id="nextBot" aria-pressed="false">Bot</button></div>
+      <p id="editmsg" aria-live="polite"></p>
+      <div class="row"><button type="button" class="main" id="editdone">Done, keep playing</button><button type="button" id="editcancel">Cancel</button></div>
+    </div>
+    <div class="opcard"><p class="lbl">Bot's opening this game</p><b id="opname"></b><p class="opline" id="opline"></p><p class="opstate" id="opstate"></p></div>
+    <div class="sheet">
+      <h2>Scoresheet</h2>
+      <div class="players"><div>White<b id="pw">You</b></div><div>Black<b id="pb">Bot</b></div></div>
+      <ol id="moves"></ol>
+      <p class="result">Result<b id="res"></b></p>
+    </div>
+    <div class="foot">
+      <button type="button" id="copypgn">Copy PGN</button>
+      <button type="button" id="sound">Sound: on</button>
+    </div>
+    <textarea id="pgnbox" readonly aria-label="Game in PGN"></textarea>
+    <p class="note">Each game the bot picks one of its prepared openings before the first move. The bot searches with its own engine, not Stockfish. Its openings, and how often it makes inaccuracies, mistakes and blunders, are tuned to 2,806 ten-minute rapid games between chess.com players rated 2250 to 2400, so each game goes differently.</p>
+  </aside>
+</main>
+<script>
+function chessCore(X){
+'use strict';
+const P=1,N=2,B=3,R=4,Q=5,K=6,WHITE=0,BLACK=1;
+const MATE=30000,INF=32000,MAXPLY=100;
+const board=new Int8Array(128);
+let side=0,castle=0,ep=-1,half=0,full=1;
+const kingSq=new Int32Array(2);
+let hlo=0,hhi=0;
+let seed=0x2545F491|0;
+function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed|0;}
+const ZL=new Int32Array(16*128),ZH=new Int32Array(16*128);
+for(let i=0;i<ZL.length;i++){ZL[i]=rnd();ZH[i]=rnd();}
+const ZCL=new Int32Array(16),ZCH=new Int32Array(16);
+for(let i=0;i<16;i++){ZCL[i]=rnd();ZCH[i]=rnd();}
+const ZEL=new Int32Array(128),ZEH=new Int32Array(128);
+for(let i=0;i<128;i++){ZEL[i]=rnd();ZEH[i]=rnd();}
+const ZSL=rnd(),ZSH=rnd();
+const CR=new Int32Array(128).fill(15);
+CR[0]=13;CR[7]=14;CR[4]=12;CR[112]=7;CR[119]=11;CR[116]=3;
+const KN=[33,31,18,14,-33,-31,-18,-14],KG=[16,-16,1,-1,17,15,-17,-15],BD=[17,15,-17,-15],RD=[16,-16,1,-1];
+const SQS=[];for(let r=0;r<8;r++)for(let f=0;f<8;f++)SQS.push(r*16+f);
+// undo stack
+const SZ=1024;
+const Um=new Int32Array(SZ),Uc=new Int8Array(SZ),Uca=new Int8Array(SZ),Ue=new Int32Array(SZ),Uh=new Int32Array(SZ),Ul=new Int32Array(SZ),Uhh=new Int32Array(SZ);
+let sp=0;
+
+function computeHash(){
+  hlo=0;hhi=0;
+  for(const s of SQS){const p=board[s];if(p){hlo^=ZL[p*128+s];hhi^=ZH[p*128+s];}}
+  hlo^=ZCL[castle];hhi^=ZCH[castle];
+  if(ep>=0){hlo^=ZEL[ep];hhi^=ZEH[ep];}
+  if(side){hlo^=ZSL;hhi^=ZSH;}
+}
+function loadFen(fen){
+  board.fill(0);sp=0;
+  const parts=fen.trim().split(/\s+/);
+  let r=7,f=0;
+  for(const ch of parts[0]){
+    if(ch==='/'){r--;f=0;continue;}
+    if(ch>='1'&&ch<='8'){f+=+ch;continue;}
+    const lower=ch.toLowerCase();const t=' pnbrqk'.indexOf(lower);
+    const c=ch===lower?1:0;board[r*16+f]=(c<<3)|t;if(t===K)kingSq[c]=r*16+f;f++;
+  }
+  side=parts[1]==='b'?1:0;castle=0;
+  const cs=parts[2]||'-';
+  if(cs.includes('K'))castle|=1;if(cs.includes('Q'))castle|=2;if(cs.includes('k'))castle|=4;if(cs.includes('q'))castle|=8;
+  ep=-1;
+  if(parts[3]&&parts[3]!=='-'){ep=(parts[3].charCodeAt(0)-97)+(parts[3].charCodeAt(1)-49)*16;}
+  half=+(parts[4]||0);full=+(parts[5]||1);
+  computeHash();
+}
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+function attacked(sq,by){
+  const pb=(by<<3)|P;
+  if(by===WHITE){
+    if(!((sq-17)&0x88)&&board[sq-17]===pb)return true;
+    if(!((sq-15)&0x88)&&board[sq-15]===pb)return true;
+  }else{
+    if(!((sq+17)&0x88)&&board[sq+17]===pb)return true;
+    if(!((sq+15)&0x88)&&board[sq+15]===pb)return true;
+  }
+  const nb=(by<<3)|N,kb=(by<<3)|K;
+  for(let i=0;i<8;i++){let s=sq+KN[i];if(!(s&0x88)&&board[s]===nb)return true;s=sq+KG[i];if(!(s&0x88)&&board[s]===kb)return true;}
+  const bb=(by<<3)|B,rb=(by<<3)|R,qb=(by<<3)|Q;
+  for(let i=0;i<4;i++){
+    let d=BD[i],s=sq+d;
+    while(!(s&0x88)){const p=board[s];if(p){if(p===bb||p===qb)return true;break;}s+=d;}
+    d=RD[i];s=sq+d;
+    while(!(s&0x88)){const p=board[s];if(p){if(p===rb||p===qb)return true;break;}s+=d;}
+  }
+  return false;
+}
+function inCheck(){return attacked(kingSq[side],side^1);}
+
+function gen(out,capsOnly){
+  let n=0;const us=side,them=us^1;
+  for(let k=0;k<64;k++){
+    const sq=SQS[k];const pc=board[sq];
+    if(!pc||(pc>>3)!==us)continue;
+    const t=pc&7;
+    if(t===P){
+      const dir=us?-16:16,startR=us?6:1,promR=us?0:7;
+      const to=sq+dir;
+      if(!(to&0x88)&&!board[to]){
+        if((to>>4)===promR){for(let pr=5;pr>=2;pr--)out[n++]=sq|to<<7|pr<<14;}
+        else if(!capsOnly){out[n++]=sq|to<<7;const to2=to+dir;if((sq>>4)===startR&&!board[to2])out[n++]=sq|to2<<7|8<<17;}
+      }
+      for(let j=-1;j<=1;j+=2){
+        const c=to+j;if(c&0x88)continue;
+        const v=board[c];
+        if(v&&(v>>3)===them){
+          if((c>>4)===promR){for(let pr=5;pr>=2;pr--)out[n++]=sq|c<<7|pr<<14|1<<17;}
+          else out[n++]=sq|c<<7|1<<17;
+        }else if(c===ep){out[n++]=sq|c<<7|3<<17;}
+      }
+      continue;
+    }
+    if(t===N||t===K){
+      const D=t===N?KN:KG;
+      for(let i=0;i<8;i++){const s=sq+D[i];if(s&0x88)continue;const v=board[s];
+        if(!v){if(!capsOnly)out[n++]=sq|s<<7;}else if((v>>3)===them)out[n++]=sq|s<<7|1<<17;}
+      if(t===K&&!capsOnly){
+        if(us===WHITE&&sq===4){
+          if((castle&1)&&!board[5]&&!board[6]&&board[7]===R&&!attacked(4,1)&&!attacked(5,1)&&!attacked(6,1))out[n++]=4|6<<7|4<<17;
+          if((castle&2)&&!board[3]&&!board[2]&&!board[1]&&board[0]===R&&!attacked(4,1)&&!attacked(3,1)&&!attacked(2,1))out[n++]=4|2<<7|4<<17;
+        }else if(us===BLACK&&sq===116){
+          if((castle&4)&&!board[117]&&!board[118]&&board[119]===(8|R)&&!attacked(116,0)&&!attacked(117,0)&&!attacked(118,0))out[n++]=116|118<<7|4<<17;
+          if((castle&8)&&!board[115]&&!board[114]&&!board[113]&&board[112]===(8|R)&&!attacked(116,0)&&!attacked(115,0)&&!attacked(114,0))out[n++]=116|114<<7|4<<17;
+        }
+      }
+      continue;
+    }
+    if(t===B||t===Q){
+      for(let i=0;i<4;i++){const d=BD[i];let s=sq+d;
+        while(!(s&0x88)){const v=board[s];if(!v){if(!capsOnly)out[n++]=sq|s<<7;}else{if((v>>3)===them)out[n++]=sq|s<<7|1<<17;break;}s+=d;}}
+    }
+    if(t===R||t===Q){
+      for(let i=0;i<4;i++){const d=RD[i];let s=sq+d;
+        while(!(s&0x88)){const v=board[s];if(!v){if(!capsOnly)out[n++]=sq|s<<7;}else{if((v>>3)===them)out[n++]=sq|s<<7|1<<17;break;}s+=d;}}
+    }
+  }
+  return n;
+}
+
+function hpiece(p,s){hlo^=ZL[p*128+s];hhi^=ZH[p*128+s];}
+function make(m){
+  const from=m&127,to=(m>>7)&127,pr=(m>>14)&7,fl=m>>17;
+  const us=side,them=us^1;
+  const pc=board[from];
+  let capSq=to;if(fl&2)capSq=us?to+16:to-16;
+  const cap=board[capSq];
+  Um[sp]=m;Uc[sp]=cap;Uca[sp]=castle;Ue[sp]=ep;Uh[sp]=half;Ul[sp]=hlo;Uhh[sp]=hhi;sp++;
+  if(ep>=0){hlo^=ZEL[ep];hhi^=ZEH[ep];}
+  hlo^=ZCL[castle];hhi^=ZCH[castle];
+  if(cap){board[capSq]=0;hpiece(cap,capSq);}
+  board[from]=0;hpiece(pc,from);
+  const np=pr?((us<<3)|pr):pc;
+  board[to]=np;hpiece(np,to);
+  if((pc&7)===K){
+    kingSq[us]=to;
+    if(fl&4){
+      let rf,rt;if(to===from+2){rf=from+3;rt=from+1;}else{rf=from-4;rt=from-1;}
+      const rp=board[rf];board[rf]=0;hpiece(rp,rf);board[rt]=rp;hpiece(rp,rt);
+    }
+  }
+  castle&=CR[from]&CR[to];
+  hlo^=ZCL[castle];hhi^=ZCH[castle];
+  ep=-1;
+  if(fl&8){
+    const ept=(them<<3)|P;
+    if((!((to-1)&0x88)&&board[to-1]===ept)||(!((to+1)&0x88)&&board[to+1]===ept)){ep=(from+to)>>1;hlo^=ZEL[ep];hhi^=ZEH[ep];}
+  }
+  half=(cap||(pc&7)===P)?0:half+1;
+  if(us===BLACK)full++;
+  side=them;hlo^=ZSL;hhi^=ZSH;
+  if(attacked(kingSq[us],them)){unmake();return false;}
+  return true;
+}
+function unmake(){
+  sp--;const m=Um[sp];
+  side^=1;const us=side;
+  if(us===BLACK)full--;
+  castle=Uca[sp];ep=Ue[sp];half=Uh[sp];hlo=Ul[sp];hhi=Uhh[sp];
+  if(m===0)return;
+  const from=m&127,to=(m>>7)&127,pr=(m>>14)&7,fl=m>>17;
+  let pc=board[to];if(pr)pc=(us<<3)|P;
+  board[from]=pc;board[to]=0;
+  const cap=Uc[sp];
+  if(fl&2)board[us?to+16:to-16]=cap;else board[to]=cap;
+  if((pc&7)===K){
+    kingSq[us]=from;
+    if(fl&4){if(to===from+2){board[from+3]=board[from+1];board[from+1]=0;}else{board[from-4]=board[from-1];board[from-1]=0;}}
+  }
+}
+function makeNull(){
+  Um[sp]=0;Uc[sp]=0;Uca[sp]=castle;Ue[sp]=ep;Uh[sp]=half;Ul[sp]=hlo;Uhh[sp]=hhi;sp++;
+  if(ep>=0){hlo^=ZEL[ep];hhi^=ZEH[ep];}ep=-1;
+  half++;if(side===BLACK)full++;
+  side^=1;hlo^=ZSL;hhi^=ZSH;
+}
+function repCount(){ // times current position occurred before
+  let c=0;
+  for(let i=sp-2;i>=0&&i>=sp-half;i-=2){if(Ul[i]===hlo&&Uhh[i]===hhi)c++;}
+  return c;
+}
+function isRep(){
+  for(let i=sp-2;i>=0&&i>=sp-half;i-=2){if(Ul[i]===hlo&&Uhh[i]===hhi)return true;}
+  return false;
+}
+function insufficient(){
+  let minors=0,bishSq=[];
+  for(const s of SQS){const p=board[s];if(!p)continue;const t=p&7;
+    if(t===P||t===R||t===Q)return false;
+    if(t===N||t===B){minors++;if(t===B)bishSq.push(((s>>4)+(s&7))&1);}
+  }
+  if(minors<=1)return true;
+  if(minors===bishSq.length&&bishSq.every(c=>c===bishSq[0]))return true;
+  return false;
+}
+
+// ---------- evaluation ----------
+const VMG=[0,82,337,365,477,1025,0],VEG=[0,94,281,297,512,936,0],PHW=[0,0,1,1,2,4,0];
+const T_P=[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0];
+const T_PE=[0,0,0,0,0,0,0,0,80,80,80,80,80,80,80,80,45,45,45,45,45,45,45,45,25,25,25,25,25,25,25,25,10,10,10,10,10,10,10,10,0,0,0,0,0,0,0,0,-5,-5,-5,-5,-5,-5,-5,-5,0,0,0,0,0,0,0,0];
+const T_N=[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50];
+const T_B=[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20];
+const T_R=[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0];
+const T_Q=[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20];
+const T_KM=[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20];
+const T_KE=[-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50];
+const MGT=new Int16Array(16*128),EGT=new Int16Array(16*128);
+(function(){
+  const mg=[null,T_P,T_N,T_B,T_R,T_Q,T_KM],eg=[null,T_PE,T_N,T_B,T_R,T_Q,T_KE];
+  for(let t=1;t<=6;t++)for(const s of SQS){
+    const r=s>>4,f=s&7;
+    const wi=(7-r)*8+f,bi=r*8+f;
+    MGT[t*128+s]=VMG[t]+mg[t][wi];EGT[t*128+s]=VEG[t]+eg[t][wi];
+    MGT[(8|t)*128+s]=VMG[t]+mg[t][bi];EGT[(8|t)*128+s]=VEG[t]+eg[t][bi];
+  }
+})();
+const PASS_MG=[0,5,10,15,25,40,60,0],PASS_EG=[0,10,20,35,60,100,150,0];
+const MOB_MG=[0,0,4,5,2,1,0],MOB_EG=[0,0,4,5,4,2,0],MOB_BASE=[0,0,4,6,6,12,0];
+const pawnMin=[new Int8Array(8),new Int8Array(8)],pawnMax=[new Int8Array(8),new Int8Array(8)],pawnCnt=[new Int8Array(8),new Int8Array(8)];
+const rookList=[],pawnList=[];
+function evaluate(){
+  const mg=[0,0],eg=[0,0],mat=[0,0],npm=[0,0],pcs=[0,0];
+  let phase=0,bish0=0,bish1=0;
+  for(let c=0;c<2;c++){pawnMin[c].fill(8);pawnMax[c].fill(-1);pawnCnt[c].fill(0);}
+  rookList.length=0;pawnList.length=0;
+  for(let k=0;k<64;k++){
+    const s=SQS[k];const p=board[s];if(!p)continue;
+    const c=p>>3,t=p&7;
+    mg[c]+=MGT[p*128+s];eg[c]+=EGT[p*128+s];
+    if(t===P){const f=s&7,r=s>>4;pawnCnt[c][f]++;if(r<pawnMin[c][f])pawnMin[c][f]=r;if(r>pawnMax[c][f])pawnMax[c][f]=r;pawnList.push(s);mat[c]+=100;pcs[c]++;continue;}
+    if(t===K)continue;
+    phase+=PHW[t];npm[c]+=VEG[t];mat[c]+=VEG[t];pcs[c]++;
+    if(t===B){if(c)bish1++;else bish0++;}
+    if(t===R)rookList.push(s);
+    // mobility
+    let mob=0;
+    if(t===N){for(let i=0;i<8;i++){const q=s+KN[i];if(q&0x88)continue;const v=board[q];if(!v||(v>>3)!==c)mob++;}}
+    else{
+      if(t!==R)for(let i=0;i<4;i++){const d=BD[i];let q=s+d;while(!(q&0x88)){const v=board[q];if(v){if((v>>3)!==c)mob++;break;}mob++;q+=d;}}
+      if(t!==B)for(let i=0;i<4;i++){const d=RD[i];let q=s+d;while(!(q&0x88)){const v=board[q];if(v){if((v>>3)!==c)mob++;break;}mob++;q+=d;}}
+    }
+    mg[c]+=(mob-MOB_BASE[t])*MOB_MG[t];eg[c]+=(mob-MOB_BASE[t])*MOB_EG[t];
+  }
+  if(bish0>=2){mg[0]+=30;eg[0]+=50;}
+  if(bish1>=2){mg[1]+=30;eg[1]+=50;}
+  // pawns
+  for(let i=0;i<pawnList.length;i++){
+    const s=pawnList[i],c=board[s]>>3,f=s&7,r=s>>4,o=c^1;
+    if(pawnCnt[c][f]>1){mg[c]-=8;eg[c]-=16;}
+    const iso=(f===0||!pawnCnt[c][f-1])&&(f===7||!pawnCnt[c][f+1]);
+    if(iso){mg[c]-=12;eg[c]-=14;}
+    let passed=true;
+    for(let ff=f-1;ff<=f+1;ff++){if(ff<0||ff>7)continue;
+      if(c===0){if(pawnMax[1][ff]>r){passed=false;break;}}
+      else{if(pawnCnt[0][ff]&&pawnMin[0][ff]<r){passed=false;break;}}
+    }
+    if(passed){
+      const rr=c===0?r:7-r;
+      mg[c]+=PASS_MG[rr];eg[c]+=PASS_EG[rr];
+      // blocked
+      const fr=s+(c?-16:16);if(!(fr&0x88)&&board[fr]&&(board[fr]>>3)===o)eg[c]-=PASS_EG[rr]>>2;
+      // king proximity in endgame
+      const ks=kingSq[o],km=kingSq[c];
+      const dO=Math.max(Math.abs((ks>>4)-(fr>>4)),Math.abs((ks&7)-f)),dM=Math.max(Math.abs((km>>4)-(fr>>4)),Math.abs((km&7)-f));
+      eg[c]+=(dO*5-dM*2)*rr;
+    }
+  }
+  for(let i=0;i<rookList.length;i++){
+    const s=rookList[i],c=board[s]>>3,f=s&7;
+    if(!pawnCnt[c][f]){if(!pawnCnt[c^1][f]){mg[c]+=25;eg[c]+=10;}else{mg[c]+=12;eg[c]+=6;}}
+    const rr=c===0?(s>>4):7-(s>>4);if(rr===6){mg[c]+=10;eg[c]+=20;}
+  }
+  // king shield
+  for(let c=0;c<2;c++){
+    const ks=kingSq[c],kr=c===0?(ks>>4):7-(ks>>4),kf=ks&7;
+    if(kr<=1){
+      let sh=0;
+      for(let f=kf-1;f<=kf+1;f++){if(f<0||f>7)continue;
+        const r1=c===0?kr+1:6-kr,r2=c===0?kr+2:5-kr;
+        const pp=(c<<3)|P;
+        if(board[r1*16+f]===pp)sh+=12;else if(board[r2*16+f]===pp)sh+=6;else{sh-=14;if(!pawnCnt[c][f])sh-=10;}
+      }
+      mg[c]+=sh;
+    }else{mg[c]-=20+kr*10;}
+  }
+  if(phase>24)phase=24;
+  let score=((mg[0]-mg[1])*phase+(eg[0]-eg[1])*(24-phase))/24;
+  // mop-up & draw scaling
+  const strong=score>0?0:1,weak=strong^1;
+  const pawnsS=pawnList.reduce((a,s)=>a+((board[s]>>3)===strong?1:0),0);
+  const pawnsW=pawnList.length-pawnsS;
+  if(pawnsS===0&&npm[strong]-npm[weak]<400){score/=8;}
+  else if(pawnsW===0&&npm[weak]<=320&&mat[strong]-mat[weak]>=400&&phase<=8){
+    const wk=kingSq[weak],sk=kingSq[strong];
+    const cd=Math.max(3-(wk>>4),(wk>>4)-4)+Math.max(3-(wk&7),(wk&7)-4);
+    const kd=Math.abs((wk>>4)-(sk>>4))+Math.abs((wk&7)-(sk&7));
+    const bonus=cd*20+(14-kd)*8;
+    score+=strong===0?bonus:-bonus;
+  }
+  score+=side===0?12:-12;
+  score=score|0;
+  return side===0?score:-score;
+}
+
+// ---------- notation ----------
+function sqName(s){return 'abcdefgh'[s&7]+((s>>4)+1);}
+function uci(m){const pr=(m>>14)&7;return sqName(m&127)+sqName((m>>7)&127)+(pr?' pnbrq'[pr]:'');}
+const tmp=new Int32Array(256);
+function legalMoves(){
+  const n=gen(tmp,false);const res=[];
+  for(let i=0;i<n;i++){const m=tmp[i];if(make(m)){unmake();res.push(m);}}
+  return res;
+}
+function san(m,legal){
+  legal=legal||legalMoves();
+  const from=m&127,to=(m>>7)&127,pr=(m>>14)&7,fl=m>>17;
+  const pc=board[from],t=pc&7;
+  let s='';
+  if(fl&4)s=to>from?'O-O':'O-O-O';
+  else if(t===P){
+    if(fl&1)s='abcdefgh'[from&7]+'x';
+    s+=sqName(to);if(pr)s+='='+' PNBRQ'[pr];
+  }else{
+    s=' PNBRQK'[t];
+    let amb=false,sameF=false,sameR=false;
+    for(const o of legal){if(o===m)continue;const of=o&127;if(((o>>7)&127)===to&&(board[of]&15)===(pc&15)&&of!==from){amb=true;if((of&7)===(from&7))sameF=true;if((of>>4)===(from>>4))sameR=true;}}
+    if(amb){if(!sameF)s+='abcdefgh'[from&7];else if(!sameR)s+=((from>>4)+1);else s+=sqName(from);}
+    if(fl&1)s+='x';s+=sqName(to);
+  }
+  if(make(m)){
+    if(inCheck()){s+=legalMoves().length?'+':'#';}
+    unmake();
+  }
+  return s;
+}
+function fromUci(u){
+  for(const m of legalMoves())if(uci(m)===u)return m;
+  return 0;
+}
+function fromSan(t){
+  const c=t.replace(/[+#!?]/g,'');
+  const lm=legalMoves();
+  for(const m of lm)if(san(m,lm).replace(/[+#]/g,'')===c)return m;
+  return 0;
+}
+
+// ---------- search ----------
+const TBITS=19,TSIZE=1<<TBITS,TMASK=TSIZE-1;
+const TK=new Int32Array(TSIZE),TM=new Int32Array(TSIZE),TS=new Int16Array(TSIZE),TD=new Int8Array(TSIZE),TF=new Int8Array(TSIZE);
+const EXACT=1,LOWER=2,UPPER=3;
+const MV=[],SC=[];for(let i=0;i<MAXPLY+2;i++){MV.push(new Int32Array(256));SC.push(new Int32Array(256));}
+const killers=new Int32Array((MAXPLY+2)*2),hist=new Int32Array(16*128);
+let nodes=0,stopT=0,stopped=false,rootBest=0,rootSide=0,contempt=0;
+const now=()=>Date.now();
+function hasPieces(c){for(const s of SQS){const p=board[s];if(p&&(p>>3)===c){const t=p&7;if(t!==P&&t!==K)return true;}}return false;}
+const OV=[0,100,320,330,500,900,2000];
+function qs(alpha,beta,ply){
+  if((++nodes&2047)===0&&now()>stopT)stopped=true;
+  if(stopped)return 0;
+  const stand=evaluate();
+  if(stand>=beta)return stand;
+  if(stand>alpha)alpha=stand;
+  if(ply>=MAXPLY)return stand;
+  const mv=MV[ply],sc=SC[ply];
+  const n=gen(mv,true);
+  for(let i=0;i<n;i++){const m=mv[i];const v=board[(m>>7)&127]&7;sc[i]=(v?OV[v]*10:1000)-OV[board[m&127]&7]+(((m>>14)&7)===Q?8000:0);}
+  let best=stand;
+  for(let i=0;i<n;i++){
+    let bi=i;for(let j=i+1;j<n;j++)if(sc[j]>sc[bi])bi=j;
+    const m=mv[bi];mv[bi]=mv[i];mv[i]=m;const t=sc[bi];sc[bi]=sc[i];sc[i]=t;
+    const pr=(m>>14)&7;
+    if(pr&&pr!==Q)continue;
+    const vic=board[(m>>7)&127]&7;
+    if(!pr&&stand+OV[vic||1]+200<alpha)continue;
+    if(!make(m))continue;
+    const s=-qs(-beta,-alpha,ply+1);
+    unmake();
+    if(stopped)return 0;
+    if(s>best){best=s;if(s>alpha){alpha=s;if(s>=beta)return s;}}
+  }
+  return best;
+}
+function search(depth,alpha,beta,ply,canNull){
+  if((++nodes&2047)===0&&now()>stopT)stopped=true;
+  if(stopped)return 0;
+  const chk=attacked(kingSq[side],side^1);
+  if(chk)depth++;
+  if(ply>0){
+    if(half>=100||isRep())return side===rootSide?-contempt:contempt;
+    if(alpha<-MATE+ply)alpha=-MATE+ply;
+    if(beta>MATE-ply-1)beta=MATE-ply-1;
+    if(alpha>=beta)return alpha;
+  }
+  if(depth<=0)return qs(alpha,beta,ply);
+  if(ply>=MAXPLY)return evaluate();
+  const idx=hlo&TMASK;let ttm=0;
+  if(TK[idx]===hhi){
+    ttm=TM[idx];
+    if(ply>0&&TD[idx]>=depth){
+      let s=TS[idx];if(s>MATE-300)s-=ply;else if(s<-MATE+300)s+=ply;
+      const f=TF[idx];
+      if(f===EXACT||(f===LOWER&&s>=beta)||(f===UPPER&&s<=alpha))return s;
+    }
+  }
+  const pv=beta-alpha>1;
+  let sEval=0;
+  if(!chk&&!pv){
+    sEval=evaluate();
+    if(depth<=3&&sEval-110*depth>=beta&&Math.abs(beta)<MATE-300)return sEval;
+    if(canNull&&depth>=3&&sEval>=beta&&hasPieces(side)){
+      makeNull();
+      const r=depth>=7?3:2;
+      const s=-search(depth-1-r,-beta,-beta+1,ply+1,false);
+      unmake();
+      if(stopped)return 0;
+      if(s>=beta)return s>=MATE-300?beta:s;
+    }
+  }
+  const mv=MV[ply],sc=SC[ply];
+  const n=gen(mv,false);
+  const k0=killers[ply*2],k1=killers[ply*2+1];
+  for(let i=0;i<n;i++){
+    const m=mv[i];
+    if(m===ttm)sc[i]=1<<30;
+    else{
+      const v=board[(m>>7)&127]&7,pr=(m>>14)&7;
+      if(v||pr||((m>>17)&2))sc[i]=(1<<26)+(v?OV[v]*10:0)-OV[board[m&127]&7]+(pr===Q?9000:0);
+      else if(m===k0)sc[i]=(1<<25)+2;
+      else if(m===k1)sc[i]=(1<<25)+1;
+      else sc[i]=hist[board[m&127]*128+((m>>7)&127)];
+    }
+  }
+  let best=-INF,bestM=0,legal=0;const a0=alpha;
+  for(let i=0;i<n;i++){
+    let bi=i;for(let j=i+1;j<n;j++)if(sc[j]>sc[bi])bi=j;
+    const m=mv[bi];mv[bi]=mv[i];mv[i]=m;const tt=sc[bi];sc[bi]=sc[i];sc[i]=tt;
+    const tactical=(board[(m>>7)&127]!==0)||((m>>14)&7)||((m>>17)&2);
+    const pcFrom=board[m&127];
+    if(!make(m))continue;
+    legal++;
+    const gives=attacked(kingSq[side],side^1);
+    let s;
+    if(legal===1)s=-search(depth-1,-beta,-alpha,ply+1,true);
+    else{
+      if(depth<=2&&!pv&&!chk&&!tactical&&!gives&&sEval+90*depth+60<=alpha){unmake();continue;}
+      if(depth<=3&&!pv&&!chk&&!tactical&&!gives&&legal>4+depth*depth*2&&best>-MATE+300){unmake();continue;}
+      let red=0;
+      if(depth>=3&&legal>3&&!chk&&!tactical&&!gives&&m!==k0&&m!==k1){red=1+(legal>8?1:0)+(depth>=6&&legal>16?1:0);if(pv)red--;if(red>depth-2)red=depth-2;}
+      s=-search(depth-1-red,-alpha-1,-alpha,ply+1,true);
+      if(s>alpha&&red>0)s=-search(depth-1,-alpha-1,-alpha,ply+1,true);
+      if(s>alpha&&s<beta)s=-search(depth-1,-beta,-alpha,ply+1,true);
+    }
+    unmake();
+    if(stopped)return 0;
+    if(s>best){
+      best=s;bestM=m;
+      if(s>alpha){
+        alpha=s;if(ply===0)rootBest=m;
+        if(s>=beta){
+          if(!tactical){if(killers[ply*2]!==m){killers[ply*2+1]=killers[ply*2];killers[ply*2]=m;}const hi=pcFrom*128+((m>>7)&127);hist[hi]+=depth*depth;if(hist[hi]>1e7)for(let q=0;q<hist.length;q++)hist[q]>>=1;}
+          break;
+        }
+      }
+    }
+  }
+  if(!legal)return chk?-MATE+ply:0;
+  let st=best;if(st>MATE-300)st+=ply;else if(st<-MATE+300)st-=ply;
+  TK[idx]=hhi;TM[idx]=bestM;TS[idx]=st;TD[idx]=depth;TF[idx]=best>=beta?LOWER:(best>a0?EXACT:UPPER);
+  return best;
+}
+function think(maxTime,maxDepth){
+  const t0=now();rootSide=side;stopT=t0+maxTime;stopped=false;nodes=0;killers.fill(0);
+  for(let q=0;q<hist.length;q++)hist[q]>>=2;
+  let bestM=0,bestS=0,depth=0;
+  for(let d=1;d<=maxDepth;d++){
+    rootBest=0;let s;
+    if(d>=4){
+      let w=35,lo=bestS-w,hi=bestS+w;
+      for(;;){
+        s=search(d,lo,hi,0,true);if(stopped)break;
+        if(s<=lo){lo=Math.max(-INF,lo-w*3);w*=3;}
+        else if(s>=hi){hi=Math.min(INF,hi+w*3);w*=3;}
+        else break;
+        if(w>600){lo=-INF;hi=INF;}
+      }
+    }else s=search(d,-INF,INF,0,true);
+    if(stopped){if(rootBest&&d>1&&bestM)/*partial result*/{}break;}
+    if(rootBest){bestM=rootBest;bestS=s;depth=d;}
+    if(Math.abs(s)>MATE-300&&d>=6)break;
+    if(now()-t0>maxTime*0.45)break;
+  }
+  return {move:bestM,score:bestS,depth,nodes,ms:now()-t0};
+}
+// score every root move above a floor, for human-like choice
+function scoreRoot(depth,floor,maxTime){
+  stopT=now()+maxTime;stopped=false;
+  const lm=legalMoves();const out=[];
+  for(const m of lm){
+    make(m);
+    const s=depth<=1?-qs(-INF,-floor,1):-search(depth-1,-INF,-floor,1,true);
+    unmake();
+    if(stopped)break;
+    out.push({m,s});
+  }
+  return out;
+}
+
+// ---------- opening book ----------
+const BOOK=`3 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8 Nc3
+1 e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O f6 d4 exd4 Nxd4 c5 Nb3 Qxd1 Rxd1
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O a6 a4 O-O Re1 Ba7
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 a4
+1 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Bxf6 gxf6 Nd5
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be2 a6 O-O Nf6 Be3 Bb4
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3 Nf6 O-O Qc7 Qe2 d6 c4
+1 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O Nc6 c3 Nf6 Re1 e6 d4
+1 e4 c5 Nf3 Nc6 Bb5 g6 O-O Bg7 Re1 e5 b4
+1 e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6 Be3 e6
+1 e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6 Bc4 Nb6
+1 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 cxd4 Nxd4 Bc5
+1 e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7 Qg4 Qc7
+1 e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6
+1 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 c4 Nbd2
+1 e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 Nd7 O-O
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6
+1 e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6
+1 e4 g6 d4 Bg7 Nc3 d6 Be3 a6 Qd2 b5 f3 Nd7
+1 e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3 Na6 O-O c5
+1 e4 Nf6 e5 Nd5 d4 d6 Nf3 dxe5 Nxe5 g6 Bc4 c6 O-O Bg7
+2 d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 Be2 Bb7
+1 d4 d5 c4 e6 Nc3 Be7 Nf3 Nf6 Bf4 O-O e3 c5 dxc5 Bxc5 Qc2 Nc6
+2 d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O
+1 d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Nbd7 Bd3 dxc4 Bxc4 b5 Bd3 Bb7
+1 d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6 Bb3 b5
+2 d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 d5 Nf3 dxc4 Qxc4 b6
+1 d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3
+1 d4 Nf6 c4 e6 Nc3 Bb4 Nf3 c5 g3 cxd4 Nxd4 O-O Bg2 d5 cxd5 Nxd5
+1 d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ Bd2 Be7 Bg2 c6 Bc3 d5
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7 Ne1 Nd7
+1 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2
+1 d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1
+1 d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4 Qc2 a6 Qxc4 b5
+1 d4 Nf6 c4 e6 Nf3 d5 Nc3 c5 cxd5 Nxd5 e4 Nxc3 bxc3 cxd4 cxd4 Bb4+ Bd2 Bxd2+ Qxd2 O-O
+1 d4 Nf6 Nf3 e6 Bf4 c5 e3 Nc6 c3 d5 Nbd2 Bd6 Bg3 O-O
+1 d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3
+1 d4 f5 g3 Nf6 Bg2 g6 Nf3 Bg7 O-O O-O c4 d6 Nc3 Qe8
+1 c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 d3 O-O
+1 c4 c5 Nf3 Nf6 Nc3 Nc6 g3 g6 Bg2 Bg7 O-O O-O d4 cxd4 Nxd4 Nxd4 Qxd4 d6
+1 c4 Nf6 Nc3 e6 e4 d5 e5 d4 exf6 dxc3 bxc3 Qxf6 d4 c5
+1 c4 e6 Nc3 d5 d4 Nf6 cxd5 exd5 Bg5 c6 e3 Be7 Bd3
+1 Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e5 e4 dxe4 dxe4 Be7
+1 Nf3 Nf6 c4 g6 Nc3 Bg7 e4 d6 d4 O-O Be2 e5 O-O Nc6 d5 Ne7
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nb3 Bb6 Nc3 Nf6 Qe2 d6 Be3 Be6 O-O-O Qe7 f3 h5 Bg5 O-O-O Kb1 Ne5 h3 h4 f4 Bc4 Qe1 Bxf1
+2 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 a3 cxd4 Nxd4 Bc5 Na4 Qa5+ c3 Bxd4 Bxd4 Nxd4 Qxd4 a6 Qb4 Qxb4 axb4 b6
+2 e4 c5 Ne2 Nc6 Nbc3 d6 h3 Nf6 g3 e5 Bg2 Be6 O-O Qd7 Kh2 g6 Nd5 Bg7 a3 Nh5 d3 h6 Rb1 Rc8 b4 b6 c3 O-O g4 Nf6
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Qe7 O-O Bd6 d4 Nf6 d5 Na5 Bd3 c5 b3 b5 Qe2 c4 bxc4 bxc4 Bxc4 Nxc4 Qxc4 a5 Re1 Ba6 Qa4 O-O
+2 d4 d5 Bf4 e6 e3 Nf6 c4 Bd6 Bxd6 Qxd6 Nc3 O-O Nf3 b6 Rc1 Bb7 cxd5 Nxd5 Be2 Nxc3 bxc3 Rd8 O-O Nd7 c4 c5 Qd2 Nf6 Rfd1 Ne4
+2 e4 c5 Nf3 d6 Bb5+ Nd7 d4 cxd4 Nxd4 Nf6 Bd3 a6 c4 g6 Nc3 Bg7 O-O O-O Be2 Qc7 Be3 Nc5 f3 Ne6 Rc1 Nxd4 Bxd4 Be6 b3 Rac8
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6 Bb2 Bg7 g3 O-O Bg2 Rfe8 O-O
+2 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 Nc3 Nc6
+3 c4 e5 Nc3 Nc6 e3
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Nb3 Nf6 Be3 O-O g3 d6 h3 Bd7 Bg2 Rc8 f4 a6 O-O b5 a4 b4 Ne2 Qc7 Rf2 Rfd8
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nf3 Bb4 Bc4 O-O Qd3 Qa5 O-O Rd8 Nd5 Nxd5 exd5 Ne7 Nxe5 Bd6 Bf4 Bxe5 Bxe5 d6 Bd4 Qc7
+2 d4 Nf6 c4 g6 Nc3 d6 e4 Bg7 Be2 O-O Be3 Nbd7 g4 c5 g5 Nh5 Bxh5 cxd4 Bxd4 Bxd4 Qxd4 gxh5 f4 Nc5 O-O-O Bg4 Rd2 Qa5 h3 Bd7
+2 d4 d5 Nf3 c5 c4 Nf6 cxd5 cxd4 Qxd4 Qxd5 Nc3 Qxd4 Nxd4 a6 g3 e5 Nb3 Nc6 Bg2 Bd7 O-O a5 Bg5 Be7 Rfd1 a4 Nb5 O-O-O Nd2 Kb8
+2 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 Na4 Qa5+ c3 cxd4 b4 Nxb4 cxb4 Bxb4+ Bd2 Bxd2+ Nxd2 b6 Bd3 Ba6 Nb2 Nc5
+2 d4 e5 dxe5 Nc6 Nf3 Qe7 Nc3 Nxe5 e4 d6 Nd5 Qd7 Bf4 Ng6 Bg3 c6 Nd4 Qd8 Nf4 Nf6 Bd3 Qb6 Nf5 Nxf4 Bxf4 Nxe4 Bxe4 Qb4+ Kf1 Bxf5
+2 e4 c6 Nc3 d5 d4 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Nf3 c5 Bc4+ e6 O-O Nc6 Re1 Nxd4 c3 Nxf3+ Qxf3 Bd6 g4 Re8 g5 hxg5 Bxg5 Kg8
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 Nc3 d6 Bg5 h6 Be3 Be6 Bb3 Qd7 h3 d5 exd5 Nxd5 Nxd5 Bxd5 O-O g5 Re1 Rg8 Bxd5 Qxd5 Nh2 O-O-O
+2 e4 Nf6 Nc3 e5 f4 exf4 e5 Ng8 Nf3 h6 h4 Ne7 d4 Ng6 h5 Ne7 Bxf4 c6 Bd3 Qb6 Ne4 Nd5 Qd2 Qxb2 O-O Bb4 c3 Bxc3 Nd6+ Ke7
+2 d3 e5 e4 Nc6 Nd2 Bc5 c3 d5 Be2 f5 Qc2 Nf6 b4 Bb6 a4 a5 b5 Ne7 Ngf3 Ng6 g3 O-O Ba3 Rf7 Ng5 Rd7 Ne6 Qe8 exf5 Ne7
+2 d4 Nf6 Bf4 d5 Nf3 Bf5 e3 e6 c4 c6 Nc3 Bd6 Bg3 Ne4 Bxd6 Qxd6 Qb3 Qc7 Rc1 Qb6 Qa3 Nd7 Be2 f6 O-O g5 cxd5 cxd5 Nb5 Kf7
+2 e4 e6 d4 d5 e5 c5 c3 Qb6 Nf3 Nc6 a3 c4 a4 Bd7 Na3 Na5 Nd2 Ne7 Nc2 Nc8 f4 Be7 Be2 O-O O-O Qc7 Ne3 f5 g4 g6
+2 e4 e6 Nc3 d5
+3 d4 Nf6 Bf4 d5 e3
+1 Nf3 d5 d4 Nf6 c4
+2 e4 Nf6 Nc3 e5 f4 d5 fxe5 Nxe4 Qf3 Nc6 Bb5 Nxc3 dxc3 Bc5 Qg3 Kf8 Bg5 Qe8 O-O-O a6 Bxc6 Qxc6 Nf3 Bf5 Nd4 Bxd4 Rxd4 Re8 Rf1 Be4
+1 d4 Nf6 Nc3 d5 Bg5
+2 d4 Nf6 Nf3 d5 Bf4 Bf5 c4 e6 Nc3 c6 Qb3 Qb6 c5 Qxb3 axb3 Nbd7 b4 Ne4 e3 Ndf6 h3 h6 Nd2 Nxd2 Kxd2 Ne4+ Nxe4 Bxe4 f3 Bh7
+2 d4 d5 c4 e6 Nc3 Nf6 e3 dxc4 Bxc4 a6 Nf3 Nbd7 O-O c5 Qe2 b5 Bd3 Bb7 Rd1 Qb6 a3 Rc8 h3 Be7 Bc2 O-O e4 cxd4 Nxd4 Ne5
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7 Bd3 Nf6 O-O d6 Nc3 Be7 Be3 Nbd7 Rc1 O-O f3 b6 b3 Bb7 Qd2 Rac8 Rfd1 Rfe8 Bf1 Qb8
+2 e4 c5 Nf3 d6 Be2 Nf6 c3 Nc6 d4 cxd4 cxd4 e6 d5 exd5 exd5 Ne7 Nc3 Ng6 O-O Be7 Bb5+ Bd7 Bd3 O-O h3 a6 Re1 Re8 Bg5 b5
+2 e4 c6 d4 d5 e5 Bf5 Nd2 e6 Nb3 Nd7 Nf3 Rc8 Be3 h6 h3 a6 g4 Bh7 Bd3 Bxd3 Qxd3 c5 dxc5 Bxc5 Nxc5 Nxc5 Qa3 Qc7 Bxc5 Qxc5
+2 c4 Nf6 Nc3 e6 g3 d5 cxd5 exd5 Bg2 c6 Nf3 Be7 O-O O-O d4 a5 Bf4 Ne8 h4 Bd6 Ne5 Nc7 a4 Ne6 e3 f6 Nd3 Be7 g4 Nxf4
+2 e4 c5 Nc3 Nc6 f4 d6 Nf3 g6 Bb5 Bd7 O-O Bg7 d3 a6 Bxc6 Bxc6 Bd2 Nf6 e5 Nd5 e6 fxe6 Ng5 Nc7 Qg4 Bd7 Nxh7 Bd4+ Kh1 Kf7
+2 d4 d5 Bf4 e6 Nf3 c5 c3 Nf6 e3 Bd6 Bg3 Bxg3 hxg3 Nc6 Nbd2 Qb6 Qb3 Qxb3 axb3 b6 Bb5 Bd7 Ke2 Ke7 Ra3 cxd4 exd4 a5 Rha1 Rab8
+2 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Be7 Nf3 Nf6
+2 e4 c5 Nf3 d6 Bb5+ Nd7 d4 cxd4 Qxd4
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 O-O
+4 e4 c5 Nf3 d6 c3 Nf6 Be2
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 f3
+2 d4 d6 Nf3 g6 c4 Bg7 Nc3 Bg4 e4 Nc6 Be3 e5 d5 Bxf3 Qxf3 Nd4 Qd1 c5 dxc6 bxc6 Bd3 Ne7 O-O O-O Ne2 Ne6 Qc2 f5 f3 Kh8
+2 e4 e5 Nf3 Nc6 Nc3 Nf6 g3 Bc5 Bg2 O-O d3 a5 O-O a4 a3 d6 h3 Be6 Kh2 d5 Ng5 dxe4 Nxe6 fxe6 Bxe4 Nd4 Bxb7 Rb8 Bg2 Qe8
+2 e4 c6 Nf3 d5 d3 Bg4 h3 Bxf3 Qxf3 e6 g3 Nf6 Bg2 Be7 O-O O-O Nc3 d4 Ne2 e5 g4 Nfd7 Qg3 f6 f4 Na6 c3 c5 Bd2 Bd6
+2 e4 c5 Ne2 d6 c4 Nc6 Nbc3 g6 d4 cxd4 Nxd4 Bg7 Be3 Nf6 Be2 Bd7 O-O e6 Ndb5 O-O Nxd6 a6 Nxb7 Qc7 Nc5 Rfe8 a3 Red8 Qc2 Ne8
+2 d4 g6 e4 Bg7 Nf3 c6 Nbd2 d5 e5 Bg4 h3 Bxf3 Nxf3 e6 Bd3 Nd7 c3 Ne7 Bg5 c5 Bb5 cxd4 cxd4 Qa5+ Qd2 Qxb5 O-O-O h6 Bxe7 Kxe7
+2 g3 d5 Bg2 c6 Nf3
+2 e4 e6 Nf3 d5
+2 d4 g6 Bf4 Bg7 e3
+2 e4 c5 Ne2 Nc6 Nbc3 e5 g3 d6 Bg2 Bg4 h3 Bh5 O-O Nd4 g4 Nxe2+ Nxe2 Bg6 c3 Nf6 Ng3 b5 d4 cxd4 cxd4 exd4 Qxd4 Be7 Bf4 O-O
+1 d4 g6 c4 Bg7
+1 e4 g6 d4 Bg7
+2 d4 d6 e4 e5 Nf3 Nd7 Nc3 Be7 Bc4 Ngf6 O-O O-O
+3 f4 d5 Nf3
+1 d4 d6 e4 e5
+3 f4 e5 fxe5 d6 exd6 Bxd6 Nf3
+2 d4 Nf6 c4 d6 Nc3 g6 e4 Bg7
+3 f4 d5 Nf3 Nf6 e3
+5 e4 d6
+2 d4 d6 Nf3 Nd7 e4 e5 d5 Ngf6 Bd3 Be7 c4 c6 Nc3 cxd5 cxd5 Nc5 Bc2 a5 h3 O-O O-O Bd7 Be3 Rc8 Rc1 Re8 Qe2 b5 Nxb5 Bxb5
+2 f4 h6 Nf3 g5 fxg5 Bg7 gxh6 Nxh6 d4 d6 e4 c6 Nc3 Nd7 Bc4 Nf8 O-O Qa5 Bf4 Qh5 Bg3 Bg4 Be2 Ng6 Qd2 O-O-O Rad1 Rdg8 Ng5 Bxd4+
+2 e4 c5 Nf3 Nc6 Bb5 e6 Bxc6 bxc6 b3 d5 Bb2 d4 d3 Ne7 Na3 Ng6 Nc4 Qc7 O-O e5 a4 a5 Qd2 Be7 Bc1 Be6 Qe1 h6 Bd2 Bxc4
+2 e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3 Bg4 h3 Bxf3 Qxf3 c5 dxc5 dxc5 Be3 Qb6 O-O-O Nfd7 e5 Rd8 Nd5 Qe6 Bc4 Kh8 Qe2 b5
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d4 d6 dxe5 Nxe5 Nxe5 dxe5 Bxf7+ Ke7 Qxd8+ Kxd8 f3 Bc5 Nc3 a6 Bd2 c6 O-O-O Ke7 Bb3 b5 a4 Bd7 Rhe1 h6
+2 d4 Nf6 c4 e6 Nf3 d5 Bg5 Be7 Nbd2 O-O e3 Nbd7 Bd3 dxc4 Nxc4 b6 O-O Bb7 Rc1 c5 Nce5 h6 Bh4 Rc8 Qe2 Nd5 Bxe7 Qxe7 Nxd7 Qxd7
+2 e4 e6 b3 d5 Bb2 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Bb5 Be7 O-O g6 c3 O-O d4 cxd4 cxd4 Qb6 a4 a6 Bxc6 bxc6 Nbd2 c5 a5 Qb5
+2 d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 cxd4 exd4 d5 Nf3 dxc4 Bxc4 O-O O-O b6 Qe2 Bb7 Rd1 a6 Ne5 h6 a3 Be7 Nxf7 Rxf7 Bxe6 Qf8
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4 O-O Nxe4 Re1 d5 Bxd5 Qxd5 Nc3
+3 e3 d5
+3 d4 Nf6 c4 e6 Nc3 Bb4 Bd2
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3
+1 e4 e6 b3 d5 Bb2 dxe4 Nc3
+3 d4 Nf6 c4 e6 Nf3 d5
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6 Bb2 Bg7 g3 O-O Bg2 Rfe8 O-O Bxe5 Qxe5 Qxe5 Bxe5 Rxe5
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3 e6 Nf3 d6 Bc4 Nf6 O-O Be7 Qe2 O-O Rd1 a6 Bf4 Qc7 Rac1 Nc6 h3 b5 Bb3 Bb7 a3 Rac8 Ba2 h6
+2 e4 Nf6 e5 Nd5 c4 Nb6 c5 Nd5 Nc3 e6 d4 Nxc3 bxc3 b6 cxb6 axb6 Nf3 Be7 Bd3 Bb7 O-O f5 exf6 Bxf6 Ne5 Qe7 f4 d6 Ng4 Nd7
+2 e4 e5 Nc3 Nc6 Nf3 Nf6 Bc4 Nxe4 Nxe4 d5 Bd3 dxe4 Bxe4 Bd6 d3 O-O Ng5 f5 Bd5+ Kh8 Qh5 h6 Nf7+ Rxf7 Bxf7 Qf6 c3 Bd7 O-O Rf8
+2 e4 c5 d4 Nc6 c3 cxd4 cxd4 d5 exd5 Qxd5 Nf3 Bg4 Nc3 Qd8 d5 Nb8 Qb3 Qb6 Bb5+ Bd7 Be3 Qa5 O-O Nf6 Rac1 g6 Ne5 Bg7 Ne4 Qd8
+2 e3 e5 d3 d5 Nd2 Nc6 h3 Nf6 g3 Bd6 Bg2 O-O Ne2 Be6 a3 Qd7 b3 a5 Bb2 Kh8 g4 Ne8 e4 d4 Ng3 g6 Bc1 Ng7 Nf3 f5
+2 d4 c5 Nf3 cxd4 Nxd4 d5 e3 e5 Nf3 Nc6 Be2 Nf6 c3 Bd6 Nbd2 O-O b3 h6 h3 Bf5 Bb2 Rc8 O-O Re8 c4 d4 exd4 exd4 Nxd4 Nxd4
+2 e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4 e5 Ne4 Qe2 d5 exd6 Bf5 Nbd2 d3 Qe3 Bxd6 Nxe4 O-O Nxd6 Qxd6 Qg5 Rfe8+ Be3 Nb4 cxb4 Qxb4+ Nd2 Bg6
+2 d4 c5
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 c3
+2 e4 e5 Bc4 Nc6
+2 g3 d5 c4 c6 d4 Nf6 Bg2 Bf5 Nc3 g6 cxd5 cxd5 Qb3 Nc6 Be3 Bg7 Nxd5 Nxd5 Qxd5 Qxd5 Bxd5 Bxd4 Bxc6+ bxc6 Bxd4 O-O h4 Rfd8 Nf3 f6
+2 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 c4 Nc6 Be3 Nf6 Nc3 d6 Be2 Bd7 O-O O-O Rc1 Rc8 b3 Qa5 Qd2 Rfe8 f3 a6 Rfd1 Nxd4 Bxd4 b5
+2 g3 Nf6 c4 g6 Bg2 Bg7 Nc3 O-O Nf3 c6 d4 d5 O-O dxc4 Ne5 Be6 e4 Nbd7 h3 Nxe5 dxe5 Nd7 f4 f5 exf6 Nxf6 Be3 b5 a4 a6
+2 d4 g6 c4 Bg7 Nc3 Nf6 e4 d6 Be2 O-O Nf3 Nbd7 O-O e5 Be3 Ng4 Bg5 f6 Bh4 exd4 Nxd4 Nde5 f4 Ne3 Qb3 Nxf1 fxe5 dxe5 c5+ Kh8
+2 d4 g6 Nf3 Bg7 Bf4 c5 c3 d5 e3 Nc6 Nbd2 Nf6 h3 O-O Bd3 b6 Ne5 Bb7 O-O Nd7 Ndf3 f6 Nxc6 Bxc6 Bh2 e5 Bc2 e4 Nd2 c4
+2 g3 Nf6 c4 g6 Bg2 Bg7 Nc3 O-O Nf3 b6 O-O Bb7 d4 Ne4 Qc2 Nxc3 bxc3 Nc6 e4 Na5 Qe2 c5 Bb2 d6 Rfe1 Rc8 d5 Ba6 Nd2 Qd7
+2 e4 c5 d4 cxd4 c3 d5 exd5 Qxd5 cxd4 Nc6 Nf3 Bg4
+1 g3 g6
+1 g3 Nf6 c4
+1 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 c4 Nc6 Be3 Nf6 Nc3 d6
+1 e4 c5 Nf3 g6 Bc4
+2 g3 c5 Bg2 Nc6
+2 e4 e6 d4 d5 exd5 exd5 Bd3 c6 Nf3 Ne7 O-O Bf5 Bf4 Bxd3 Qxd3 Nd7 Re1 f6 Bd6 Kf7 Nbd2 Ng6 Bxf8 Rxf8 Re2 Re8 Rxe8 Qxe8 Re1 Qf8
+2 e4 c6 d4 d5 e5 Bf5 Bd3 Bxd3 Qxd3 e6 Ne2 Qa5+ c3 Qa6 Qxa6 Nxa6 f4 c5 Be3 Nh6 Nd2 Nf5 Bf2 h5 O-O Rc8 a3 cxd4 Nxd4 Nxd4
+2 d4 Nf6 c4 e5 dxe5 Ng4 Nf3 d6 exd6 Bxd6 e3 O-O Be2 Nc6 Nc3 Be6 O-O Nge5 b3 Qf6 Bb2 Rad8 Qc1 Nxf3+ Bxf3 Ne5 Bd5 Nd3 Qc2 Nxb2
+2 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Nf6 Ng3 Bg4 f3 Bd7 Bc4 g6 N1e2 Bg7 O-O b5 Bb3 a5 c3 Na6 a3 Nc7 Nf4 e6 Nd3 O-O Ne4 Ncd5
+1 c4 c5 Nc3
+1 e4 c5 Nf3 e6 g3 Nc6 Bg2
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6
+2 e4 c5 Nf3 Nf6 e5 Nd5
+1 d4 e6 e4 d5
+3 d4 Nf6 c4 e6 Nc3 Bb4 Nf3
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3 Bg5 Nc2 O-O a4 bxa4 Rxa4 a5 Bb5 Ne7
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Nf6 Nc3 d6 Be3 Ng4 Nxc6 bxc6 Bg5 Bg7 Qd2 h6 Bh4 Rb8 h3 Qa5 O-O-O Bxc3 Qxc3 Qxc3+ bxc3 Ne5
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6 Be3 Be7 f3 a6 a3 O-O g4 b5 g5 Nfd7 h4 Qc7 Qd2 Ne5 h5 Nbc6 f4 Nxd4
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 Qb6 e5 Nxe5 Nf5 Qxb2 Nxg7+ Kf8 Na4 Qb4+ Bd2 Qd6 c5 Qc6 Bc3 Kxg7 Bxe5 Qe4+
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 d6 c4 f5 N1c3 a6 Na3 f4 Nc2 Nf6 Be2 Be7 O-O O-O f3 Qe8 Nd5 Bd8 b4 Bd7 b5 Ne7
+2 d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 Nc6 Bd3
+2 e4 c5 Nf3 Nc6 Bb5 g6 Bxc6 bxc6 O-O Bg7
+6 e4 c5 Nf3 e6
+2 e4 e5 Nf3 Nf6 Nc3 Bb4 Nxe5 O-O d3
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be7 f3
+2 d4 d5 Nf3 Nf6 c4
+2 e4 c5 d4 cxd4 c3 d5 exd5 Qxd5 cxd4 Nf6 Nc3
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 O-O Bb6 d4 exd4 cxd4 d6 Bb2 Nf6 e5 dxe5 dxe5 Ne4 Qe2 Nc5 Rd1 Qe7 Nc3 Be6 Nd5 Bxd5
+2 e4 e5 d4 exd4 Nf3 Nc6 Bc4 Bb4+ c3 dxc3 bxc3 Ba5 e5 d6 Qb3 Qe7 O-O dxe5 Re1 Nf6 Ba3 Qd7 Nxe5 Nxe5 Rxe5+ Kd8 Be7+ Qxe7 Rxe7 Kxe7
+2 e4 e5 Nf3 Nc6 Bb5 Nge7 d4 exd4 Nxd4 a6 Ba4 b5 Bb3 Na5 Qf3 Nxb3 axb3 d6 Nxb5 Bb7 N5c3 Ng6 Be3 Be7 Nd2 O-O O-O f5 Qe2 f4
+2 e4 e5 d4 exd4 Nf3 Nc6 Bc4 Bb4+ c3 dxc3 bxc3 Ba5 e5 Nge7 Ng5 Nxe5 Nxf7 Nxf7 Bxf7+ Kxf7 Qh5+ Ng6 Qxa5 Re8+ Be3 Re5 Qa4 b5 Qb3+ Kf8
+2 Nf3 e6 d4 d5 c4 c6 Nc3 f5 g3 Bd6 Bg2 Nf6 e3 O-O O-O Nbd7 Qc2 Ne4 b3 Qe7 Bb2 Qf6 c5 Bc7 b4 e5 dxe5 Nxe5 Nxe5 Bxe5
+2 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Be7 Bd3 Nd7 c3 Ngf6 Ne2 b6 O-O Bb7 N2g3 Nxe4 Nxe4 O-O Qh5 g6 Qh6 Nf6 f3 Nxe4 fxe4 c5 Be3 Bf6
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 Nc3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 c4 Nf6 Nc3 Bb4 Nxc6
+1 e4 e5 Nf3 Nc6 Bb5 Nge7 d4 exd4 Nxd4
+2 e4 e5 d4 exd4 Nf3 c5 Bc4 Be7 Ne5 Qa5+ c3 Nf6 Nxf7 Rf8 e5 d5 exf6 dxc4 fxe7 Rxf7 O-O Rxe7 cxd4 cxd4 Qxd4 Nc6 Qxc4 Be6 Qd3 Bf5
+2 e4 e5 d4 exd4 Nf3 Bb4+
+2 d4 e6 c4 d5 Nf3
+2 e4 c5 Nf3 e6 Nc3 a6 d4 cxd4 Nxd4 b5 Bd3 Bb7 O-O d6 Be3 Nd7 f3 Be7 Nb3 Ngf6 Qe1 Rc8 Rd1 O-O Qg3 Ne5 f4 Nxd3 cxd3 Nh5
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 d3
+1 c4 e5 Nc3 Nc6
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng3 h5 h4 Bg4 f3 Qc7 Kf2 Be6 N1e2 Nbd7 Nf4 O-O-O Nxe6 fxe6 Bc4 e5 Be6 Qd6 Bh3 exd4 Nf5 Qc5
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Nf6 Nc3
+2 Nc3 d5 e4 d4 Nce2
+2 e4 g6 d4 d6 Nc3
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng3
+2 d4 d5 c3 Nf6 Bf4 g6 h3 Bg7 Nf3 O-O e3 c5 Nbd2 Nc6 Be2 cxd4 exd4 Re8 O-O Nh5 Bh2 e5 dxe5 Nxe5 Nxe5 Bxe5 Bxh5 Bxh2+ Kxh2 Qd6+
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Be7 c3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Bc5 c3
+2 c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2 Nf6 Nf3 Nc6 O-O h6 h3 Be6 d3 Bd6 Be3 O-O d4 exd4 Nxd4 Nxd4 Bxd4 Rb8 Bxa7 Ra8 Bd4 Rb8
+2 c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2 Nb6 Nf3 Nc6 h3 Be6 O-O Be7 e3 O-O d4 exd4 exd4 Bf6 Be3 Nd5 Nxd5 Bxd5 Qd2 Bxf3 Bxf3 Nxd4
+2 d4 d5 Bf4 Nf6 e3 c5 Nc3 a6 dxc5 Nc6 Nf3 Bg4 Be2 e6 Na4 Qa5+ c3 Bxc5 b4 Bxb4 cxb4 Qxb4+ Kf1 b5 Nb6 Ra7 Qb3 Qxb3 axb3 O-O
+2 c4 c5 g3 Nc6 Bg2 g6 Nf3 Bg7 O-O Nf6 d3 O-O Nc3 d6 Bg5 h6 Bf4 e5 Bd2 Kh7 h4 Be6 Rb1 a5 a3 d5 cxd5 Nxd5 Ne4 b6
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 Bc4 O-O f3 Nc6 Qd3 Bd7 O-O-O Rc8 Bb3 Ne5 Qd2 a6 h4 h5 Bh6 b5 Bxg7 Kxg7
+1 c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2
+2 c4 e5 Nc3 d6 Nf3
+3 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Bc4 Bg7
+2 c4 e5 Nc3 Nf6 g3 c6
+1 c4 e6 Nc3 Nf6
+2 e4 c5 Nf3 e6 Nc3 Nc6 d4 cxd4 Nxd4 Qc7 a3 a6 Be3 b5 Be2 Bb7 O-O Nf6 f3 Rc8 Nxc6 Qxc6 Qd2 Bc5 Rad1 O-O Kh1 b4 axb4 Bxb4
+2 d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7 Bd3 O-O h4 h5 Nf3 c5 Nb5 Qa5+ Qd2 Qxd2+ Nxd2 Na6 c3 Bd7 a4 cxd4 exd4 Ng4 f3 e5 fxg4 exf4
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 O-O d6 h3 h6 Nc3 Nf6 d3 g5 Be3 g4 hxg4 Bxg4 Bxc5 dxc5 Nd5 Nd4 c3 Bxf3 gxf3 Rg8+ Kh2 Nxd5
+2 c4 Nf6 d4 g6 Nf3 d5 cxd5 Bg7 e3 O-O Nc3 Nxd5 Bc4 Nxc3 bxc3 c5 O-O Nc6 Ba3 cxd4 cxd4 Bg4 h3 Bf5 Rc1 Rc8 Qe2 h6 Rfd1 Re8
+2 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 Nc3 Nc6 Be3 d6 Bc4 Nf6 f3 O-O Qd2 Qb6 O-O-O Qb4 Bb3 Na5 Kb1 Nxb3 Nxb3 Be6 Nd5 Nxd5 exd5 Qxd2
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3 Nf6 O-O Bc5 c3 O-O d4 Bd6 Nbd2 h6 h3 Re8 Re1 Na5 Bc2 Bb7 b3 c5 dxc5 Bf8 b4 Nc6
+2 d4 Nf6 Bf4 g6 Nc3 d5
+2 e4 e6 d4 d5 Nd2 Be7 Ngf3 Nf6 Bd3 dxe4 Nxe4 Nxe4 Bxe4 Nd7 Bf4 Nf6 Bd3 O-O Qe2 h6 O-O-O c5 Kb1 Qa5 Be5 cxd4 Bxd4 Nd5 g4 Nf4
+3 d4 Nf6 c4 g6 Nc3 d5 Nf3 Bg7
+3 d4 Nf6 c4 g6 Nc3 d5
+2 e4 e5 Nf3 Nf6 Bc4 Nxe4
+2 e4 c5 Nf3 Nf6
+2 d4 Nf6 Bg5 e6 Nd2 d5 e3 h6 Bh4 b6 Bd3 Bb7 f4 Nbd7 Ngf3 Be7 Ne5 Nxe5 fxe5 Nd7 Bxe7 Qxe7 O-O c5 c3 O-O Qh5 Qg5 Qh3 c4
+2 e4 d5 exd5 Qxd5 d4 Nc6 Be3 e5 c4 Qa5+ Bd2 Bb4 d5 Bxd2+ Qxd2 Qxd2+ Nxd2 Nd4 Bd3 Ne7 h3 Bf5 Bxf5 Nexf5 O-O-O f6 g4 Nd6 f3 b6
+2 d4 Nf6 Bg5 d5 e3 c6 Bd3 Bg4 f3 Bh5 g4 Bg6 h4 h6 Bxf6 Bxd3 Bxg7 Bxc2 Qxc2 Bxg7 Ne2 Na6 a3 e5 b4 exd4 exd4 Qe7 Kf2 Qd6
+2 e4 d5 exd5 Qxd5 d4 Nc6 Nf3 Bg4 Nc3 Qe6+ Be3 O-O-O d5 Qf6 Be2 e6 h3 Bh5 Bg5 Bxf3 Bxf6 Bxe2 Qxe2 exd5 Bxd8 Nxd8 Nxd5 c6 Qg4+ Ne6
+2 e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 c6 Bd3 Bg4 Be3 e6 O-O Nbd7 h3 Bh5 Re1 Be7 g4 Bg6 Ne2 Ne4 c4 h5 g5 h4 a3 Qc7
+2 d4 Nf6 Bg5 e6 Nd2 c5 e3 h6 Bh4 b6 Ne4 Bb7 Nxf6+ gxf6 Nf3 Nc6 d5 Ne7 Bxf6 Rg8 d6
+2 d4 Nf6 Bg5 d5 Nd2
+2 d4 d5 c4 c6 Nc3 Nf6 Nf3 dxc4 e3 b5 a4 Qb6 axb5 cxb5 b3 e6 bxc4 Bb4 Bd2 bxc4 Bxc4 O-O O-O Bb7 Rb1 a5 Na2 Qc7 Nxb4 Qxc4
+2 e4 e6 b3 d5 Bb2 dxe4 Nc3 f5 d3 exd3 Bxd3 Nf6 Qe2 Be7 O-O-O Nbd7 Qxe6
+2 c4 Nf6 Nc3 e5 Nf3 Nc6 d4 exd4 Nxd4 Bb4 g3 O-O Bg2 Bxc3+ bxc3 Ne5 c5 d6 cxd6 Qxd6 O-O c6 Rb1 Re8 Qc2 Qe7 Bg5 h6 Bxf6 Qxf6
+2 d4 d5 c4 c6 cxd5 cxd5 Nf3 Nf6 Bf4 Nc6 e3 Bf5 Bd3 Bxd3 Qxd3 e6 O-O Bd6 Bxd6 Qxd6 a3 O-O Nbd2 Rfc8 Rfc1 Na5 b4 Nc6 Nb3 b6
+2 e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Ba5 Bd2 Ne7 dxc5 Bc7 f4 Nf5 Nf3 Nc6 b4 a6 Bd3 f6 Bxf5 exf5 exf6 Qxf6 O-O Be6 Ne2 d4
+2 c4 e6 Nf3 d5 g3 Nf6 Bg2 Be7 O-O O-O b3 b6 Bb2 Bb7 d3 Nbd7 Nbd2 c5 cxd5 exd5 e4 d4 Nc4 b5 Nce5 a6 h4 Nxe5 Nxe5 Re8
+2 c4 Nf6 Nc3 c6 e4 d5 e5 Ne4 d4 Bf5 cxd5 cxd5 Qb3 Nxc3 bxc3 Qd7 h3 Nc6 Bb5 e6 Ba3 Bxa3 Qxa3 Qe7 Qxe7+ Kxe7 g4 Bg6 Kd2 Na5
+2 d4 d5 c4 c6 Nf3 Nf6 cxd5 cxd5 Nc3 Bf5 Qb3 Qb6 Qxb6 axb6 Nb5 Na6 e3 e6 Bd2 Ne4 Be2 Nxd2 Nxd2 Bb4 a3 Bxd2+ Kxd2 O-O h4 Rac8
+2 c4 e5 Nf3 e4 Nd4 c5 Nb5 a6 N5c3 Nf6 d3 exd3 e4 Nc6 Bxd3 d6 O-O Be7 Na3 O-O Nc2 Bg4 f3 Be6 b3 h6 Bb2 Nh7 Nd5 Bxd5
+2 c4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 h6 g3 Bb4 Bg2 Bxc3+ bxc3 O-O O-O Ne5 Qb3 c6 c5 d6 cxd6 Qxd6 Ba3 Qd8 Bxf8 Qxf8 a4 h5
+1 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Be2 cxd4 cxd4
+1 c4 e5 Nf3 e4 Nd4 c5 Nb5 a6 N5c3 Nf6 d3 exd3 e4 Nc6 Bxd3
+2 e4 c5 b4 cxb4 a3 d5 exd5 Qxd5 Nf3 e5 axb4 Bxb4 c3 Be7 d4 exd4 cxd4 Nf6 Be2 O-O O-O Nc6 Nc3 Qd8 Bd3 Bg4 Be3 Nb4 Bb1 Nbd5
+2 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Bg4 O-O Ne7 Nbd2 Nf5 h3 Bxf3 Nxf3 Be7 Bd3 Na6 c3 h6 a4 Nc7 a5 Qd7 b4 Nb5 Bd2 g5
+2 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Rb8 Qd2 Qa5 Be2 b5 O-O b4 Nd1 Ba6 Bxa6 Qxa6 Nf2 Be7 Nd3 O-O dxc5 Qb5
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3 b5 O-O Bb7 a4 b4 Nd2 Nf6 Qe2 Be7 Nc4 d5 exd5 Nxd5 Bd2 O-O Rad1 Bf6 Nb3 Nc6 Nc5 Nd4
+2 d4 Nf6 Nc3 d5 Bf4 a6 e3 e6 Nf3 c5 Be2 Nc6 O-O Nh5 Bg5 f6 Ne5 g6 Bxh5 Nxe5 dxe5 fxg5 Be2 Bg7 f4 O-O Qe1 b5 Rd1 Bb7
+2 e4 c5 Nf3 a6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nf3 Bb4 Bc4 d6 O-O Bxc3 bxc3 O-O Re1 Qc7 Bb3 Nbd7 Ba3 Nc5 Nd2 Be6 Bxe6 fxe6 f3 Rfd8
+3 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3
+2 d4 Nf6 Nf3 e6 e3 b6
+2 d4 d5 Bf4 Nf6 e3 c5 c3 Nc6
+1 e4 Nf6 e5 Nd5 d4 d6 Nf3
+1 d4 Nf6 Nc3 d5 Bf4 a6
+2 d4 Nf6 Nf3 d5 c4 dxc4 e3 b5 a4 c6 b3 e5 Nxe5 Bb4+ Bd2 Bxd2+ Qxd2 a5 bxc4 b4 Be2 Ba6 Qc2 c5 d5 Qe7 Nd3 Ne4 O-O Nd7
+2 d4 Nf6 Nf3 g6 Nbd2 Bg7 e4 d6 e5 dxe5 dxe5 Ng4 Qe2 Nc6 Nc4 b5 Na3 a6 Bf4 Nd4 Qe4 Nxf3+ gxf3 Bf5 Qc6+ Bd7 Qc5 Nh6 h4 O-O
+2 Nf3 d5 d4 Nf6 Nbd2 Bg4 c3 e6 Qb3 Nbd7 Qxb7 Bd6 h3 Bf5 c4 O-O c5 Be7 e3 Ne4 Ba6 Rb8 Qxa7 Ra8 Qb7 Bxc5 Nxe4 Bxe4 Bb5 Bb4+
+2 d4 e6 Bg5 Qxg5
+2 e4 d5 d3
+2 d4 d5 Nf3 Nf6 Nbd2 e6 e3 c5 c4 cxd4 exd4 dxc4 Bxc4 Bd6 Qa4+ Nc6 Ne5 O-O Nxc6 bxc6 Qxc6 Rb8 O-O Bb7 Qa4 Bxh2+ Kxh2 Ng4+ Kg3 h5
+1 e4 Nc6 Nf3
+3 d4 d5 e4
+1 d4 Nf6 c4 d5 cxd5 Qxd5 Nc3 Qd8
+2 d4 Nf6 c4 d5 cxd5 Qxd5 Nc3 Qd8 e4 e6 Nf3 Be7 Bb5+ c6 Bd3 a6 O-O h6 Bf4 O-O Qe2 Qb6 Rfd1 Rd8 Rac1 Nbd7 a3 Nh5 Be3 Qc7
+2 d4 Nf6 Nf3 g6 c4 Bg7
+2 e4 Nc6 Nf3 d5 exd5 Qxd5
+2 Nf3 Nf6 d4 d5 Bf4 c5 e3 Nc6 Nbd2 cxd4 exd4 Bg4 c3 e6 Qb3 Qc8 Bd3 Be7 O-O O-O h3 Bh5 Rfe1 a6 Qc2 Bg6 Bxg6 hxg6 Qd3 b5
+2 Nf3 d5 b3 c5 Bb2 Nc6 g3 Qc7 Bg2 e5 d3 Nf6 O-O Be7 Nbd2 h6 Re1 Be6 c4 d4 e4 O-O a3 a5 h3 Ne8 g4 Nd6 Nf1 Rfe8
+2 e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 h4 a6 Qg4 O-O Bh6 g6 Bxf8 Bxf8 Nf3 c5 Ne2 Nc6 Qf4 cxd4 Nexd4 Nxd4 Qxd4 Bc5 Qf4 Qc7
+2 d4 g6 c4 Bg7 Nc3 d6 Bf4 Nd7 Nf3 c5 d5 a6 e4 Ngf6 Bd3 b5 cxb5 axb5 Bxb5 O-O O-O Qa5 Bxd7 Nxd7 Qc2 Rb8 Rfe1 Nb6 e5 Nc4
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Ne7 d4 c6 Bg5 exd4 Qe4+ Kd7 Nxd5 cxd5 Bxd5 Ra7
+2 d4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Bb4+ Bd2 Bxd2+ Qxd2 O-O O-O d6 Nc3 Nbd7 Rad1 Qe7 Qc2 a6 e4 e5 d5 g6 Qd2 Nh5 Qh6 f6
+2 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 e6 Bg5 Nc6 Nf3 Be7 c5 O-O Bb5 Ne4 Bxe7 Nxe7 Qd3 a6 Ba4 f5 O-O b5 Bc2 Nc6 a3 g5
+3 e4 e6 d4 b6
+2 c4 e5 Nc3 Nc6 e4
+2 d4 d5 c4 e6 cxd5 exd5 Nc3 Nf6
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4
+3 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4 Nxd4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Qf3 g6 Be3 Bg7 h3 O-O O-O-O Nbd7 g4 Ne5 Qg2 Qa5 f4 Ned7 Kb1 Nc5 g5 Nfd7 h4 e5
+2 g3 Nf6 Bg2 g6 d3 Bg7 e3 O-O Ne2 e5 Nd2 d5 b3 c5 Bb2 Nc6 O-O Re8 h3 Be6 f4 Nd7 Rb1 Rc8 e4 exf4 Bxg7 Kxg7 Nxf4 d4
+2 e4 e5 Bc4 Nf6 d3 Be7 Nc3 O-O f4 d6 Nf3 exf4 Bxf4 Nc6 O-O Bg4 Qd2 Bxf3 gxf3 Nd4 a3 Nh5 Be3 Bh4 Bxd4
+2 c4 Nf6 Nc3 g6 Nf3 Bg7 d4 O-O g3 d6 Bg2 Nbd7 O-O e5 h3 Re8 Be3 c6 Rc1 e4 Nd2 d5 Qb3 Nf8 cxd5 cxd5 Nb5 Ne6 Nb1 h5
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 O-O Be2 d6 Qd2 Bd7 O-O Nxd4 Bxd4 Bc6 f3 a5 b3 Nd7 Rac1 Nc5 Bxg7 Kxg7
+2 e4 c5 a3 g6 Nc3 Bg7 Bc4 Nc6 d3 e6 Ba2 Nge7 h4 h5 Bg5 d6 Nf3 a6 O-O b5 Qd2 Qc7 Rae1 Bb7 Bxe7 Qxe7 Ng5 Nd4 f4 Rc8
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 O-O Be2 d6
+2 e4 c5 c3 g6 d4 cxd4 cxd4 d5
+4 e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6
+2 e4 e5
+2 e4 c5 Nf3 Nc6 Bb5 g6 O-O Bg7 Bxc6
+2 d4 d5 c4 c6 Nf3 Nf6 Nbd2 Bf5 Nh4 Bg4 h3 Bh5 g4 Bg6 Nxg6 hxg6 g5 Nh5 Qb3 Qd7 Nf3 f6 e3 e6 Bd3 f5 Ne5 Qc7 Nxg6 Rh7
+2 c4 c5 Nc3 Nf6 g3 g6 Bg2 Bg7 d3 O-O e4 d6 Nge2 Nc6 h3 a6 O-O Rb8 a4 Nb4 Be3 Bd7 d4 cxd4 Nxd4 Qc8 Kh2 Qxc4 Rc1 Qc8
+2 e4 c6 d4 d5 e5 Bf5 h4 h5 Bg5 Qb6 Bd3 Bxd3 Qxd3
+2 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d4 d5 c4 c6 b3 h6 Bb2 Bf5 Nc3 e6 Rc1 Nbd7 h3 g5 h4 g4 Nd2 Nh5 e4 dxe4 Ndxe4 Ndf6
+2 d4 d5 Bf4 Nf6 e3 e6 Nf3 c5
+2 d4 d5 Bf4 c6 e3
+2 e4 c6 Nf3 d5 d3 d4 c3 c5 b4 cxb4 cxd4 e6 Be2 Nc6 Bb2 Nf6 O-O Be7 a3 O-O axb4 Nxb4 Nbd2 Bd7 Ne5 a6 Kh1 Bb5 Ndc4 Rc8
+3 d4 f5
+1 d4 d5 Bf4 Nf6 e3 e6
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6 c3 Bd6 Bd3 O-O Ne2 Re8 O-O Nd7
+1 d4 Nf6 Bf4 d5 e3 c5 c3
+2 c4 e5 g3 Nc6 Nc3 Bc5 Bg2 Nf6 Nf3 d6 O-O h6 a3 O-O b4 Bd4 Bb2 Be6 d3 a6 Rb1 d5 cxd5 Nxd5 Nxd4 Nxd4 Ne4 Nf6 Nc5 Bd5
+2 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O Nf6 Re1 Nc6 c4 e5 Nc3 Be7 d3 O-O Bg5 Ne8 Nd5 Bxg5 Nxg5 h6 Nf3 Nc7 Nh4 Nxd5 cxd5 Nd4
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nf6 c3 Bg4 Nf3 e6 h3 Bh5 O-O Be7 Bf4 O-O Nbd2 Nc6 Qb3 Qd7 Bb5 a6 Ne5 Qc8 Bxc6 bxc6 Rac1 c5
+2 d4 Nf6 Bf4 d5 Nf3 Bf5 e3 e6 Bd3 Bg6 c3 Bd6 Ne5 Nbd7 Nxg6 hxg6 Bxd6 cxd6 Nd2 Qb6 Qb3 Qxb3 axb3 O-O O-O e5 e4 dxe4 Nxe4 exd4
+2 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 c3 Be7 Nf3 O-O O-O b6 h3 Bb7 Be3 c5 Nbd2 Ne4 Ne5 f6 Nef3 Bd6 Qc2 Re8 c4 f5 cxd5 Bxd5
+2 d4 Nf6 c4 e6 Nc3 Bb4 Bd2 O-O e3 d5 a3 Bxc3 Bxc3 b6 Nf3 Bb7 Bd3 Nbd7 O-O c5 Qc2 Ne4 Be1 f5 Nd2 Qg5 f4 Qg6 Nf3 cxd4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 Nbd7 f4
+2 e4 c5 Nf3 Nc6 Bb5 a6 Bxc6 bxc6 O-O e6 c4 Ne7 Nc3 g6 d4 Bg7 Be3 cxd4 Bxd4 f6 Na4 d6 Qd2 c5 Bc3 Bb7 Ba5 Qb8 Nb6 Ra7
+2 Nf3 Nf6 g3 d5 Bg2 c5
+2 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O
+2 e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7
+3 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6
+2 Nf3 d5 g3 Nf6 Bg2 c5 O-O d4 e3 Nc6 exd4 cxd4 d3 Bg4 h3 Bh5 Bf4 e6 Nbd2 Bc5 Qe1 O-O Ne4 Nxe4 Qxe4 Bg6 Qe2 Re8 Ne5 Nxe5
+2 d4 Nf6 c4 c5 d5 e6 Nf3 exd5 cxd5 d6 Nc3 a6 a4 g6 h3 Bg7 Bf4 O-O e3 Re8 Be2 Qc7 O-O Bf5 Nd2 h5 Nc4 Bf8 Re1 Bc8
+2 e4 e5 Nf3 Nc6 d4 exd4 c3 Qe7 Bd3 d5 O-O dxe4 Bxe4 Nf6 Bxc6+ bxc6 Re1 Be6 Nxd4 O-O-O Qa4 Qc5 Be3 Qd5 Nxc6 Rd6 Nxa7+ Kd8 Na3 Ng4
+2 e4 e5 Bc4 Nf6 d3 Nc6 Nf3 Bc5 c3 d6 O-O h6 a3 O-O Re1 Be6 Nbd2 Re8 b4 Bb6 Bxe6 Rxe6 Nc4 d5 exd5 Qxd5 Nxb6 axb6 c4 Qd6
+2 d4 d5 c4 e6 Nf3 Nf6 g3 Be7 Bg2 O-O O-O b6 cxd5 exd5 Nc3 c6 Bf4 Nbd7 Rc1 Ba6 Ne5 Rc8 Qa4 Nb8 Nxc6 Nxc6 Qxa6 Nxd4 Rcd1 Ne6
+2 d4 d5 Nf3 e6 c4 Nf6
+1 d4 e6 c4 Nf6
+2 d4 e6 c4 d5 Nc3 Nf6 Bg5 c6 e3 Be7 Qc2 O-O cxd5 exd5 Bd3 h6 Bf4 Re8 h3 Nbd7 Nge2 Nf8 O-O Ne6 Be5 Bd6 f4 Bxe5 fxe5 Nd7
+1 d4 d5 c4 c6 Nf3 Nf6 g3
+2 c4 e6 Nc3 Nf6 Nf3 d5 cxd5 exd5 d4 c6 Bg5 Bf5 e3 Be7 Bd3 Bxd3 Qxd3 Nbd7 O-O O-O Rfe1 Ne4 Bxe7 Qxe7 a3 Rfe8 Rac1 a6 b4 Rac8
+2 d4 g6 c4 Bg7 Nf3 d6 Nc3 Nf6 e4 O-O g3 c5 d5 e6 Bg2 exd5 cxd5 Re8 Bg5 Nxe4 Nxe4 Rxe4+ Kf1 Qa5 Nd2 Bg4 f3 Qb5+ Kg1 Bd4+
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 Qe2 Bc5 c3 O-O O-O d6 h3 b5 Bb3 Re8 Rd1 Bb6 d3 h6 Be3 Bxe3 fxe3 Be6 Bc2 d5 exd5 Nxd5
+2 e4 c5 Nc3 d6 f4 Nf6 Bb5+ Bd7 Bxd7+ Qxd7 Nf3 e6 O-O Be7 d3 O-O Qe1 Nc6 Be3 d5 e5 Ne8 d4 cxd4 Nxd4 Nc7 Qf2 a6 Nce2 Rac8
+2 d3 e5 e4 Nc6 Nd2 f5 Ngf3 Nf6 c3 d5 Qc2 Be7 Be2 O-O exd5 Nxd5 O-O Kh8 Re1 Be6 Nc4 Bf6 b4 a6 a4 Nde7 Rb1 Ng6 b5 axb5
+2 b3 e5 Bb2 Nc6 e3 d5 Bb5 Bd6 Nf3 f6 d3 Ne7 e4 a6 Bxc6+ bxc6 Nbd2 O-O h3 Kh8 O-O Be6 Re1 c5 Kh2 Qe8 c4 d4 Nf1 Qg6
+2 b3 e6 Bb2 f5 Nf3 Nf6 d4 b6 c4 Bb7 e3 Be7 Be2 O-O O-O d6 Nc3 h6 Bd3 Nbd7 d5 exd5 Bxf5 dxc4 Be6+ Kh8 Nh4 Ne5 f4 Nfd7
+2 g3 e5 Bg2 d5 d3 Nf6
+2 e4 e5 Nf3 d6 d4 Nd7
+2 d4 Nf6 c4 b6 Nc3 Bb7 f3 d5 cxd5 Nxd5 e4 Nxc3 bxc3
+2 e4 e5 Nf3 d6
+3 b3 e5 Bb2 Nc6 e3
+2 b3 d5 Bb2 c5 e3 Nc6 Bb5
+2 d4 Nf6 Nf3 b6
+2 e4 Nf6 e5 Nd5 d4 d6 Nf3 g6 Bc4 c6 Nc3 Nxc3 bxc3 d5 Bd3 Bg7 h4 h5 Ng5 Qa5 Bd2 Qc7 e6 f5 Qf3 Rf8 O-O Rf6 Bf4 Qa5
+2 d4 d5 Bf4 Nf6 Nf3 c5 e3 e6 c4 Nc6 Bd3 dxc4 Bxc4 cxd4 exd4 Bb4+ Nc3 O-O O-O b6 Rc1 Bb7 h3 Rc8 Bd3 Bxc3 bxc3 Nd5 Bg5 Qc7
+2 d4 d5 Bf4 Bf5
+2 d4 d5 Bf4 Nf6 Nf3 e6 e3 c5 c4 Nc6
+1 d4 Nf6 c4 d6 Nc3 g6 e4
+2 d4 Nf6 Bf4 g6 Nf3 Bg7 e3 O-O
+2 e4 Nf6 Nc3 d6 d4
+1 e4 Nf6 Nc3
+1 d4 f5 e4
+2 Nf3 Nf6 g3 d6 d4 Bg4 Bg2 Qc8 O-O Bh3 c4 h5 c5 h4 Bxh3 Qxh3 Qb3 hxg3 fxg3 b6 cxd6 exd6 Nh4 Nbd7 Qf3 Rb8 e4 Be7 Bf4 c5
+2 e4 c6 d3 d5 Nd2 e5
+2 d4 e6 c4 d5 Nc3 c5 cxd5 exd5 Nf3 Nf6 g3 Nc6 Bg2 Be7 O-O O-O Bg5 Be6 dxc5 Bxc5 Rc1 Re8 e3 Bb4 Nb5 Rc8 Nbd4 Nxd4 Nxd4 Bc5
+2 e4 e6 d4 d5 e5 c5 c3 Qb6 f4 Nc6 Nf3 Bd7 Be2 Nh6 O-O f6 b3 cxd4 cxd4 Nxd4 Nxd4 Nf5 Bb2 Bc5 exf6 gxf6 Kh1 Bxd4 Bxd4 Qxd4
+2 e4 c5 Nf3 e6 g3 Nc6 Bg2 d5 e5 Nh6 O-O Nf5 Re1 Be7 d3 O-O Nbd2 f6 c3 fxe5 Nxe5 Nxe5 Rxe5 Bf6 Re1 h6 Nf3 Qb6 Qb3 Bd7
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Be7 d4 Na5 Nxe5 Nxc4 Nxc4 d5 exd5 Qxd5 Ne3 Qa5 O-O Nf6 Nc4 Qa6 Nbd2 O-O Re1 Nd5 Qb3 Bf6
+2 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Bd7 Nf3 Bc6 Bd3 Nd7 Bg5 Be7 Bxe7 Qxe7 Qe2 O-O-O c3 Ngf6 O-O-O Nd5 Rhe1 Nf4 Qf1 Nxd3+ Qxd3 Nf6 Nxf6 Qxf6
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 b5 Bxb5 Qxd5 Qe2 Bd6 O-O O-O c4 Qc5 b4 Nxb4 Nc3 Bb7 Ba3 a5 h3 Qd4 Ba4 Qf4 Qe3 e4
+2 d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4 Bf5 e3 e6 Nf3 Bd6 Bb5+ Nc6 Ne5 Qc7 Qa4 O-O Bxc6 bxc6 O-O Rfc8 Rac1 Bxe5 Bxe5 Qb7 Bxf6 gxf6
+2 e4 c5 Nf3 Nc6 Bc4 e6 Qe2 Be7 O-O d5 exd5 exd5 Bb5 Be6 d4 cxd4 Nxd4 Qd7 Nxe6 Qxe6 Qf3 Nf6 Bg5 O-O c3 a6 Ba4 h6 Bh4 Ne5
+1 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Bd7 Nf3 Bc6 Bd3 Nd7
+1 d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4
+2 d4 Nf6 Bg5 e6
+2 d4 d5 Nc3 Nf6 Bf4 a6 e3 Bf5 Bd3 Bg6 Nf3 e6 Ne5 c5 Ne2 Nc6 c3 Be7 h3 O-O g4 Qb6 Bxg6 hxg6 Qb3 Qxb3 axb3 cxd4 exd4 Nxe5
+2 e4 e6 c4 d5 cxd5 exd5 exd5 Nf6 Nc3 Nxd5 Nf3 Be7 Bc4 c6 d4 O-O O-O Be6 Bb3 Nd7 Re1 N7b6 Ne4 a5 a3 a4 Bc2 Bf6 Nc5 Bc8
+2 e4 d6 d4 g6 Nc3 Bg7 Nf3 Nf6 e5 Nfd7 exd6 cxd6 Bc4 O-O O-O Nc6 Re1 Nb6 Bb3 Na5 Be3 Nxb3 axb3 a6 Qd2 Re8 Bh6 Bh8 d5 Nd7
+2 e4 e6 c4 d5 cxd5 exd5 exd5 Nf6 Nc3 Nxd5 Nf3 Be7 Bc4 c6 O-O O-O d4 Be6 Bb3 Bf6 Ne4 Nd7 h3 a5 Nxf6+ N7xf6 Bg5 Qb6 Ne5 Ne4
+2 e4 c6 d4 d6 Bd3 g6 f4 Bh6 Nf3 Bg4 h3 Bxf3 Qxf3 e5 dxe5 dxe5 Nc3 exf4 Bxf4 Bxf4 Qxf4 Qd4 O-O-O Qf6 Qc7 Nd7 Rhf1 Qg5+ Kb1 Ngf6
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3 Bxf3 Nxf3 Bd6 Bxd6 Qxd6 O-O O-O Rfe1 a6 Ne5 b5 f4 Na5
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Bc5 c3 b5 Bb3 Qe7 d4 Bb6 d5 Nd8 Bg5 d6 a4 Rb8 axb5 axb5 Nbd2 h6 Bxf6 Qxf6 Qe2 Bd7
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3
+2 Nf3 d5 g3 Nf6 Bg2 Bf5 O-O e6 d3 Be7 Nbd2 O-O Re1 c5 e4 dxe4 dxe4 Bg6 Nh4 Nc6 Nxg6 hxg6 c3 Ne5 Nf1 Nd3 Re2 c4 Bg5 Qb6
+4 d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 f5 exf5 e4 Qe2 Qe7 Ng1 Nf6 Bxc6 dxc6 Nc3 Bxf5 b3 O-O-O Bb2 Qd7 O-O-O Bc5 f3 Rhe8 fxe4 Nxe4 Nxe4 Bxe4
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O d6 d3 Bd7
+2 d4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qb3 c4 Qxb6 axb6 Nd2 b5 a3 b4 cxb4 Nxb4 O-O-O Bf5 e4 dxe4 Be3 Nd3+ Bxd3 cxd3 f3 exf3 Ngxf3 Nf6
+2 e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6 Nf3 Bf5 Bc4 e6 O-O Nf6 Re1 Be7 Ne5 Nbd7 Qf3 Bxc2 Qg3 Bg6 h4 Nb6 Bxe6 fxe6 Nxg6 hxg6 Qxg6+ Kd7
+2 d4 Nf6 Bf4 d5 e3 c5 c3 Nc6 Nf3 Qb6 Qb3 c4 Qxb6 axb6 a3 b5 Nbd2 b4 cxb4 Nxb4 O-O-O Nc6 Be2 h6 Ne5 Bf5 Nb1 e6 Nc3 Na5
+2 e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6 h3 Bf5 Nf3 e6
+2 e4 d5 exd5 Qxd5 Nc3 Qd8
+2 e4 d5 exd5 Qxd5 Nf3 Bf5
+2 c4 e6 d4 d5 g3 Nf6 Bg2 g6 Nf3 Bg7 O-O O-O e3 b6 cxd5 exd5 b4 Bb7 Qb3 Nbd7 a4 a5 b5 c6 bxc6 Bxc6 Ba3 Re8 Nc3 Rb8
+1 e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6
+2 c4 Nf6 d4 g6 Nc3 Bg7 e4 d6
+4 c4 e5 g3 Nf6 Bg2 c6
+1 c4 e6 d4 d5 g3 Nf6 Bg2
+2 d4 d5 c4 e6 Nc3 Be7 Nf3 Nf6 Bf4 O-O e3 b6 cxd5 Nxd5 Bg3 c5 dxc5 Nxc3 bxc3 Bxc5 Bc4 Qxd1+ Rxd1 Bb7 O-O Nc6 Bd6 Bxd6 Rxd6 Rac8
+2 Nf3 d5 d4 Nf6 c4 e6
+2 d4 d5 c4 e6 Nc3 Be7
+2 e4 c5 Nf3 a6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nb3 Bb4
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nf6 Bf4 Nc6 c3
+2 c4 c5 g3
+1 e4 d5 exd5
+2 e4 c5 Bc4 e6 Qe2 Nc6 c3 Be7 d3 d5 Bb3 Nf6 Bg5 O-O Nd2 h6 h4 e5 f4 d4 f5 dxc3 bxc3 Qa5 Rc1 Qa3 Nc4 Qxc1+ Bxc1
+3 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 d6 Nc3
+1 e4 e5 Nf3 Nf6 Nxe5 Nxe4
+3 e4 c5 Nf3 d6 c3 Nf6
+2 e4 Nf6 Nc3 e5 Nf3 Bb4 Bc4 O-O O-O Nxe4 Nxe4 d5 c3 Ba5 Nxe5 dxc4 Nxc4 Qd3 Nxa5 Qxe4 d4 Re8 Bd2 Qd5 Re1 Rd8 Re5 Qd6 Bf4 Qg6
+2 d4 Nf6 Bg5 d5 Nf3 Bf5 e3 Nbd7 Bd3 Bxd3 Qxd3 c6 Nbd2 h6 Bh4 Qb6 b3 e6 c4 Bb4 O-O Qa6 Qc2 O-O a3 Bxd2 Nxd2 b5 c5 Qb7
+2 e4 d5 exd5 Qxd5 Nc3 Qa5 Bc4 Nf6 Nge2 Bf5 d3 c6 O-O e6 Bf4 Be7 a3 O-O b4 Qd8 Qd2 Nbd7 h3 Nb6 Bb3 Nbd5 Bh2 Nxc3 Nxc3 Nd5
+2 e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 c6 O-O Bxf3 Bxf3 dxe5 dxe5 e6 c4 Ne7 Qb3 Qb6 Qc3 Ng6 Be3 Qc7 Qb3 Nd7 Nc3 Ndxe5 Be4 Ng4
+1 e4 Nf6 Nc3 e5
+3 d4 d5 c4 e5 dxe5 d4 Nf3 Nc6
+2 e4 c5 Ne2 Nc6 g3
+2 e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 f4 dxe5 fxe5 Nc6 Be3 Bf5 Nc3 e6 Nf3 Be7 Be2 O-O O-O f6 exf6 Bxf6 Qd2 Qe7 Rad1 Rad8
+4 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Nf6 Nxf6+ exf6
+2 e4 Nf6 e5 Nd5 c4 Nb6 d4 d6 f4 dxe5 fxe5
+2 d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5
+2 e4 c5 Ne2 Nc6 g3 d6 Bg2 e5 c3 Nf6 d4 cxd4 cxd4 Be7 Nbc3 exd4 Nxd4 Nxd4 Qxd4 O-O O-O Be6 Bf4 a6 Rfd1 Ne8 Nd5 Bxd5 Qxd5 Qb6
+2 d4 d5 Nf3 c5 c3 Nc6 e3 Bf5 Bd3 Bg6 Qc2 e6 Bxg6 hxg6 a3 Nf6 Nbd2 Bd6 dxc5 Bxc5 b4 Bd6 Bb2 a6 h4 Ng4 c4 Nce5 c5 Bc7
+2 e4 e5 Nf3 d6 d4 Bg4 c3 Nc6 Bb5 a6 Bxc6+ bxc6 dxe5 g6 exd6 cxd6 h3 Be6 Be3 Bg7 Bd4 Nf6 O-O O-O Re1 c5 Bxf6 Bxf6 Nbd2 Rb8
+2 e4 e5 Nf3 d6 d4 Bg4 h3 Bh5 dxe5 Nc6 exd6 Bxd6 Be2 Qe7 c3 Nf6 e5 Nxe5 O-O Bxf3 Bxf3 O-O-O Nd2 h5 Qb3 c6 Nc4 Nxf3+ gxf3 Bb8
+2 d4 d5 c4 c6 Nc3 Nf6 cxd5 cxd5 f3
+2 d4 Nf6 Nc3 d5 Bg5 Nbd7 f3
+2 d4 d5 c4 e6 Nf3 Nf6 Nc3 b6 Bf4 Bb7 Rc1 a6 g3 dxc4 Bg2 b5 O-O Bd6 Bxd6 Qxd6 a4 Nd5 Ne4 Qb6 Nc5 O-O Ne5 Rd8 Nxb7 Qxb7
+2 e4 e5 Nf3 d6 d4 Bg4
+2 d4 Nf6 Nc3 d5 Bg5 Ne4 Nxe4 dxe4 f3 exf3 Nxf3 Bg4 c3 Nc6 e4 Qd7 Bc4 e6 O-O Be7 Bxe7 Qxe7 Qb3 O-O Qxb7 Na5 Qa6 Nxc4 Qxc4 Rab8
+2 d4 d6 e4 Nf6
+2 d4 Nf6 Nc3 g6 e4 d6 f4 Bg7 Nf3 c5 e5
+2 e4 e5 f4 d6 Nf3 Nc6 Bc4
+2 d4 Nf6 Bf4 d5 e3 e6 Nf3 Bd6 Bg3 O-O Nbd2 c5 c3 Qc7 Bxd6 Qxd6 Ne5 Nbd7 f4 Ne4 Bd3 f5 Bxe4 fxe4 O-O Nxe5 dxe5 Qe7 Nb3 b6
+2 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Nd7 Ng5 Ngf6 Bd3 e6 N1f3 Bd6 Qe2 h6 Ne4 Nxe4 Qxe4 Qc7 Bd2 b6 O-O-O Bb7 Qe2 O-O-O Rhe1 c5 dxc5 Nxc5
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Bc4 h6 Qe2 Ndf6 Nxf6+ Nxf6 Nf3 Bg4 Bxf7+ Kxf7 Ne5+ Ke8 Nxg4 Qxd4 Nxf6+ Qxf6 O-O Rd8 Be3 b6 Qc4 c5
+2 d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bb5 a6 Bxc6 bxc6 O-O Qc7 Bxd6 Qxd6 Ne5 cxd4 cxd4 Nd7 f4 f6 Nxd7 Bxd7
+2 d4 d5 Bf4 e6 e3 Nf6 Nf3 Nbd7 Nbd2 c5 c3 Be7 h3 O-O Bd3 Qb6 Qb3 Qxb3 axb3 a6 O-O Re8 Rfe1 Nf8 Bh2 Bd7 Ra5 Rac8 Ne5 Red8
+2 e4 c6 Nf3 d5 exd5 cxd5 d4 Nc6 Bb5 Bd7 O-O Nf6 c4 e6 Nc3 a6 Bxc6 bxc6 c5 Be7 h3 O-O Bf4 Be8 a3 Nd7 b4 f6 Re1 Bf7
+2 d4 e6 Bf4 Nf6 e3 Be7 h3 O-O Nf3 c5 c3 cxd4 exd4 Nc6 Nbd2 d6 Be2 h6 O-O Re8 Re1 Bf8 Bf1 Qc7 Bh2 e5 dxe5 Nxe5 Nxe5 dxe5
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6
+3 d4 d5 Bg5
+2 d4 d5 Bf4 e6 e3 Nf6 Nf3
+3 e4 c6 d4 d5 e5 c5 dxc5 e6
+3 d4 Nf6 Bf4 g6 e3 Bg7
+2 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 O-O Be2 c5 Rb1 Nc6 d5 Na5 Qc2 a6 a4 Qc7 c4 e6 O-O exd5 exd5 Bf5
+2 e4 e6 d4 d5 e5 c5 Nf3 cxd4 Bd3 Nc6 O-O Nge7 Re1 Ng6 Nbd2 Qc7 Bxg6 hxg6 Nb3 Bb4 Re2 Bd7 a3 Be7 Nbxd4 Nxd4 Nxd4 Rc8 h3 a6
+3 d4 e6 Nf3 d5
+2 e4 e6 d3 d5 Qe2 Be7 g3 c5 Bg2 Nc6 Nf3 Nf6 e5 Nd7 O-O Qc7 Re1 b5 Bf4 Bb7 Nc3 Qb6 a3 a5 h4 a4 h5 h6 Nxd5 exd5
+2 e4 e6 d4 d5 Nd2 c5 Ngf3 cxd4 Nxd4 Nc6
+1 d4 Nf6 c4 e6 Nc3 Bb4 e3
+1 d4 d5 c4 e6 Nc3 Nf6 e3
+2 d4 d5 c4 e6 Nc3 a6 e3 Nf6 Nf3 Be7 a4 O-O Bd3 dxc4 Bxc4 c5 O-O Nc6 h3 b6 Qd2 Bb7 Rd1 cxd4 Nxd4 Qc7 Qe2 Nxd4 exd4 Rfd8
+1 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Nge7
+2 e4 e6 f4 d5 e5 c5 Nf3 Nc6 Bb5 Bd7 Bxc6 bxc6 d3 Ne7 O-O Nf5 g4 Nd4 Nxd4 cxd4 Nd2 c5 Nf3 Be7 b3 a5 a4 h5 g5 g6
+2 e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 c5 Nb5 O-O Nc7
+1 d4 Nf6 c4 g6 Nc3 d5 e3 Bg7 Nf3 O-O
+2 d4 Nf6 Nf3 e6 g3 b6 Bg2 Bb7 O-O Be7
+2 e4 c5 b4 cxb4 a3 e6 axb4 Bxb4 c3 Be7 d4 d6
+2 b3 d5 Bb2 Nf6 e3
+2 e4 c5 Nc3 e6 f4 a6 Nf3
+2 b3 d5 Bb2 c5 e3
+2 e4 c5 c3 d5 exd5 Qxd5 Nf3 Bg4 Be2
+2 b3 e6 Bb2
+1 e4 c5 Nf3 e6 Nc3 a6
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 a3 b5 Nc3 Bb7 Bd3 Nc6 Be3 Qc7 Qe2 Nf6 O-O Be7 f4 O-O e5 Nxd4 Bxd4 Nd5 Ne4 Rac8 Qh5 g6
+2 e4 c5 Nf3 Nc6 c3 Nf6 e5 Nd5 Bb5 d6 Bxc6+ bxc6 O-O Bg4 Re1 e6 exd6 Bxd6 d3 O-O Nbd2 Qc7 h3 Bh5 Qa4 Nf4 Qc4 Rab8 Ne4 Nxh3+
+2 e4 e6 d4 b6 c4 Bb7 Nc3 Bb4 Bd3 f5 f3 Ne7 Ne2 fxe4 fxe4 O-O Bg5 h6 Bh4 Qe8 Bf2 d5 O-O Nd7 e5 dxc4 Bxc4 Nd5 a3 Bxc3
+2 e4 e6 d4 b6 c4 Bb7 d5 Nf6 e5 Ne4 Nf3 Bc5 Be3 Bxe3 fxe3 Na6 Qd4 Nac5 b4 exd5 cxd5 Qe7 bxc5 Qxc5 Qxc5 Nxc5 Nc3 O-O Bc4 a6
+2 e4 e5 Nf3 Nf6 d3 Nc6 Nc3 Bc5 Bg5 d6 Be2 h6 Bh4 O-O O-O Be6 Qd2 a6 a3 Nd4 Nxd4 Bxd4 Kh1 g5 Bg3 Ng4 h3 Nf6 h4 Ng4
+2 e4 c5 Nf3 Nc6 Bc4 g6 d3 Bg7 Nc3 Nf6 h3 d6 O-O O-O Re1 e5 a4 h6 Bd2 Be6 a5 Bxc4 dxc4 Nxa5 Nb5 Nxc4 b3 Nxd2 Qxd2 a6
+2 e4 e6 d4 b6 c4 Bb7 Nc3 Bb4 Bd3 f5 f3 fxe4 fxe4 Nf6 Bg5 h6 Bxf6 Qxf6 Nf3 Nc6 Bc2 g5 O-O Qf4 Kh1 O-O-O Ne5 Qe3 Nxc6 dxc6
+1 c4 e6 Nf3
+2 e4 c5 Nf3 Nc6 c3 d5
+2 e4 e6 Nf3
+2 d4 e6 c4 b6
+2 c4 e6 Nc3
+2 c4 g6 d4 Bg7 Nc3 e5 dxe5 Bxe5 Nf3 Bxc3+ bxc3 Na6 e4 Nc5 Qd4 Qf6 Be2 Qxd4 cxd4 Nxe4 O-O f5 Bd3 Ngf6 Bh6 d6 Rfe1 Kf7 Bxe4 Nxe4
+2 d4 Nf6 c4 d6 g3 e5 dxe5 dxe5 Qxd8+ Kxd8 Bg5 Be7 Nc3 c6 Nf3 Be6 Nxe5 Nbd7 Nxd7 Nxd7 Bxe7+ Kxe7 b3 a5 Bg2 Rhd8 O-O Nc5 Rfd1 a4
+2 c4 c6 Nf3 d5 d4 Nf6 Nc3 e6 Bg5 dxc4 e4 b5 e5 h6 Bh4 g5 Nxg5 hxg5 Bxg5 Nbd7 exf6 Bb7 Qf3 Qb6 O-O-O O-O-O Bf4 c5 d5 b4
+2 c4 e6 g3 Nf6 Bg2 d5 Nf3 Be7 O-O O-O d4 b6 cxd5 exd5 b3 Bb7 Nc3 Nbd7 Bf4 a6 a3 Rc8 b4 c5 bxc5 bxc5 Rb1 Ba8 dxc5 Nxc5
+2 a3 e5 d4 exd4 Qxd4 Nf6 Qe5+ Be7 Bf4 c5 e4 O-O Qc7 d5 h4 Qxc7 Bxc7 dxe4 Nc3 Bg4 f3 exf3 gxf3 Bf5 Bd3 Bxd3 cxd3 Nc6 Nge2 Rfc8
+2 e4 c5 Nc3 Nc6 Bc4 Nf6 Nge2 a6 a4 e6 d3 d5 Ba2 dxe4 dxe4 Be7 O-O Qc7 f4 O-O h3 Rd8 Qe1 Nd4 Bb1 b6 e5 Nh5 Ne4 g6
+2 c4 e6 g3 d5 Bg2 Nf6 Nf3 c5 O-O Be7 cxd5 exd5 d4 O-O Bg5 Qb6 dxc5 Qxb2 Nbd2 Bf5 Nh4 Bc2 Qc1 Qxc1 Raxc1 Ba4 Nf5 Bd8 Nd6 Bc6
+2 c4 e6 g3 d5 Bg2 Nf6 Nf3 c5 O-O Nc6 d4 h6 cxd5 exd5 Nc3 Be6 dxc5 Bxc5 a3 O-O b4 Be7 Bb2 Rc8 Rc1 Qd7 Nb5 Rfd8 Nbd4 Nxd4
+2 c4 Nf6 Nc3 e5 g3 Bb4 Bg2 O-O Nf3 e4 Nd4 Re8 O-O Nc6 Nxc6 dxc6 d3 exd3 exd3 Bf5 Qb3 a5 Ne4 Nxe4 dxe4 Bxe4 Bxe4 Rxe4 a3 Bc5
+2 c4 d5 cxd5 Qxd5 Nc3
+2 d4 Nf6 Nf3 d6 g3
+2 c4 Nf6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3
+2 d4 Nf6 c4 e6 Nf3 Bb4+ Nbd2 O-O
+3 e4 c5 c3 d5 exd5 Qxd5 d4 Nc6 Nf3
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6
+2 e4 c5 Nf3 d6 Bb5+ Nd7
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4 e5 Nf3 Be7
+2 e4 e5 Nf3 Nc6 Nc3
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6 Nf3 Bd6 Bd3 O-O O-O
+3 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bd3
+3 e4 e5 Nf3 Nc6 Nc3 Nf6 Bb5
+2 e4 c5 d4 cxd4 c3 dxc3 Bc4
+3 Nf3 Nc6 d4 d5
+2 e4 c5 d4 cxd4 c3 d3 Bxd3
+2 d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3 Rb3 Qa5 a3 Bxc3 Bxc3 Qc5
+2 d4 e6 c4 Nf6 Nc3 Bb4 e3
+2 d4 e6 Bf4
+1 e4 c5 Nc3 d6 g3 Nf6 Bg2 g6
+2 e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nge2 Nf6
+2 Nf3 d5 g3
+1 e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6
+1 d4 d5 c4
+2 c4 Nf6 Nf3 g6 g3 Bg7 Bg2 O-O O-O
+2 d4 Nf6 Nf3 g6 g3 Bg7 Bg2 O-O O-O
+2 d4 Nf6 c4 d5 cxd5 Nxd5 e4 Nb6
+2 e4 c5 c3 Nf6 e5 Nd5 Bc4 Nb6 Bb3
+2 d4 Nf6 c4 c5 Nf3
+2 e4 e6 d3 d5 Nd2
+2 d4 Nf6 Nf3 e6 c4 d5 Nc3 Bb4
+2 d4 Nf6 c4 e6 Nc3 Bb4
+2 e4 c6 c4 d5 exd5 cxd5
+1 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d3
+4 e4 c5 d4 cxd4 c3
+3 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 g6
+2 e4 c5 Nc3 g6 f4 Bg7 Nf3
+2 e4 c5 Nc3 e6 Nf3
+2 d4 f5 Nc3 Nf6 Bg5 d5
+2 d4 f5 Bg5 g6
+2 e4 c6 Nf3 d5 Nc3 Bg4 h3
+2 e4 e5 Nf3 Nc6 d4 exd4 Bc4
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nxc6 bxc6 Bd3
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O
+2 c4 Nf6 Nc3 g6 Nf3 Bg7 g3
+1 Nf3 c5
+2 Nf3 d5 b3 Nf6 Bb2 e6
+3 e4 c5 d4 cxd4 Qxd4 Nc6 Qd3
+1 d4 Nf6 Nc3 d5
+1 Nf3 Nf6 b3
+2 e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ngf3
+1 e4 e6 d4 d5 Nd2 c5 exd5 Qxd5
+2 d4 d5 Nf3 Nf6 g3
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3
+2 e4 d5 e5 c5
+2 Nf3 c5 e4 Nc6
+2 f4 Nf6
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3
+1 e4 c5 Nf3 Nc6 c3 Nf6
+2 e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2 Qg6
+1 Nf3 c5 c4 Nc6
+2 e4 c5 Nf3 e6 g3 d5 exd5 exd5 d4
+3 e4 e5 Nf3 Nf6 d4 Nxe4 Bd3 d5 Nxe5 Nd7
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 c3
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Be2 Nf6 Nc3
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 d3
+2 c4 e5 Nc3
+3 d4 d5 Nf3 c6
+2 e4 c5 Nf3 Nc6 Bc4 e6 c3
+2 e4 e6 Nf3 d5 exd5 exd5 d4 Nf6
+3 e4 e5 f4
+2 e4 g6 d4 Bg7 c4 d6
+2 e4 d5 exd5 Nf6 d4 Nxd5 c4
+3 e4 c6 Nf3 d5 Nc3 dxe4 Nxe4 Nf6
+2 d4 d5 c4 dxc4 e3
+1 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 h3 g6 Nf3
+3 d4 c5 d5 d6
+2 d4 c5 e3 d5
+2 e4 c6 c4 d5 e5
+1 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Be2
+1 e4 e5 Nf3 d5 exd5
+2 c4 c5 Nc3 e6
+3 e4 e5 Nf3 Nc6
+2 e4 d6 d4 Nf6 Bd3 e5
+2 e4 c5 Nf3 d6 Nc3 Nf6 Bc4
+2 e4 e5 Nf3 Qe7 Bc4
+3 e4 e5 Nf3 Nc6 Bc4 Nf6 d3
+5 e4 g6 d4 Bg7 Nf3
+1 e4 c6 Nf3 d5 exd5 cxd5
+3 e4 c5 Nf3 a6
+2 e4 c5 Nf3 e6 c3 d5 e5 Nc6 d4 Nge7
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4
+1 e4 c5 Nf3 e6 Nc3
+1 d4 Nf6 Nf3 d5 c4
+1 e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3
+3 e4 e5 Nf3 d6 Bc4
+3 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3
+3 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 c3
+1 e4 c6 Nf3 d5 d3
+2 e4 c6 c4 d5 cxd5 cxd5 exd5 Qxd5 Nc3
+2 d4 Nf6 c4 e6 Nc3 d5 cxd5 exd5 Bg5
+2 d4 Nf6 Nf3 e6 Bg5 h6 Bh4 g5 Bg3
+2 e4 d5 exd5 Qxd5 Nc3 Qa5 Nf3 Nf6
+1 c4 Nf6 Nc3 c6
+2 c4 c5 Nf3 Nf6
+2 c4 e6 Nc3 d5
+2 e4 e6 d4 d5 Nc3 dxe4 f3
+4 c4 e5 Nc3 Nf6 Nf3 Nc6
+2 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Bd7 Nf3 Bc6 Bd3 Nd7
+2 d4 Nf6 c4 g6 Nc3 d5 e3 Bg7 Nf3 O-O Be2 c5
+2 e4 c5 c3 d6 d4 cxd4 cxd4 g6 Nc3 Bg7
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6
+2 d4 d5 c4 c6 Nc3 Nf6 e3 e6 Nf3 Nbd7
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7
+1 e4 e6 b3 d5 Bb2
+1 e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3
+2 e4 e5 Nf3 Nc6 Bc4
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3 e6 Nf3 Nc6 Bc4
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3
+3 e4 c5 Nf3 Nc6 c3 Nf6 e5 Nd5 d4 cxd4 cxd4 d6
+2 e4 e5 Nf3 Nf6 d4 Nxe4 dxe5 d5 Bd3 Be7 O-O O-O
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6
+1 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 O-O
+2 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4 Nxd4 Bc5
+1 e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Be7 d4 Na5
+3 d4 Nf6
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 Bc5
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3
+1 d4 Nf6 c4 g6 g3
+2 d4 Nf6 c4 g6 Nf3 Bg7 Nc3
+2 d4 Nf6 c4 g6 g3 Bg7 Bg2 O-O Nf3 d6 O-O
+1 d4 Nf6 c4 d6 g3
+2 e4 e6 Nf3 d5 e5 c5 b4
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6 Bd3 d5 exd5 cxd5 O-O O-O Bg5 c6
+2 e3 e5 d4
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5
+3 e4 e5 d4
+2 g3 d5 Bg2 Nf6 d3
+2 e4 e5 Nc3 Nf6 Nf3 Nc6 d4
+2 d4 f5 c4 Nf6 Nc3 e6
+2 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 Nc3 Nxc3 dxc3 Be7
+3 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3
+2 e4 e6 d4 d5 Nd2 Nf6 e5 Ne4 Bd3 f5 exf6 Nxf6 Ngf3 Bd6 O-O O-O c3 c5
+3 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 d6
+4 Nf3 Nf6 c4 g6
+2 e4 c6 d4 d5 exd5 cxd5 c4 e6 Nc3 Nf6 Nf3
+2 d4 Nf6 Bf4 g6 Nc3 d5 e3 Bg7 h4
+2 d4 f5 e4 fxe4 Nc3 Nf6 Bg5
+2 d4 Nf6 Bf4 c6
+2 d4 f5 c4 Nf6 Nf3
+2 d4 Nf6 Nc3 g6 Bf4 Bg7
+1 e4 c6 d4 d5 e5 c5 c3
+1 e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5
+1 e4 Nf6
+2 d4 Nf6 c4 e6
+2 Nf3 d5
+1 d4 Nf6 c4 e6 Nf3 d5 Bg5
+3 d4 d5 c4 Nc6
+1 e4 c6 d4 d5 f3 dxe4 fxe4
+2 e4 c6 d4 d5 Bd3 dxe4 Bxe4 Nf6
+1 e4 c5 c3 d6 d4 cxd4 cxd4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e6 f3 b5 Qd2 Bb7
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6
+3 e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6
+2 d4 d5 c4 e6 Nf3 Nf6 Bg5 Be7
+1 e4 c5 Nf3 Nc6 Bb5 d6 O-O
+4 d4 d5 c4 e6 Nf3
+2 e4 g6 d4 Bg7 Be3 d6 Qd2
+1 Nf3 d5 g3 Nf6 Bg2 c5 O-O Nc6
+1 e4 c6 Nc3 d5 d4 dxe4 Nxe4 Nf6
+2 d4 Nf6 c4 e6 Nf3 d5 cxd5 exd5
+3 e4 c5 Nc3 a6
+2 e4 c6 Ne2 d5 e5 c5
+2 e4 c5 Nc3 d6 f4 Nc6 Nf3 g6 Bb5 Bg7 Bxc6+ bxc6 d3
+1 e4 c5 Nc3 Nc6 Bb5 Nd4
+2 d4 Nf6 Nf3 g6 c4 Bg7 Nc3 O-O
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4
+2 d4 Nf6 Nc3 d5 Bf4 c5 e3
+2 d4 d5 c4 e6 Nf3 Nf6 Nc3
+2 d4 Nf6 Nf3 d6
+2 e4 e5 Nf3 Nc6 d4 exd4 c3
+2 e4 c5 a3
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3
+1 e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 O-O
+1 e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O
+1 e4 Nc6 Nf3 d6
+2 e4 b6 d4 Bb7 Nc3 e6 a3
+2 e4 Nc6 d4 d5 e5
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6
+1 d4 Nf6 Nf3 e6 c4
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5
+2 e4 c5 c3 e6 d4
+2 Nc3 Nf6 e4 e5
+2 e4 e5 c3 d5
+1 d4 Nf6 c4 g6
+3 e4 e6 d4 d5 Nc3 Bb4
+1 d4 d5 c4 e6
+2 Nf3 e6
+2 e4 e6 d4 d5 Nd2 Nc6 c3 e5 exd5 Qxd5
+2 e4 e5 Nc3 Nc6 Nf3 Nf6
+4 e4 c6 Nc3 d5 Nf3
+1 d4 d5 c4 dxc4 Nf3
+2 d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Bc5 e3 Nc6
+1 d4 d5 Nf3 Nf6 e3
+2 e4 c6 Nf3 d5 exd5 cxd5 d4 Nc6
+2 d4 d5 Nc3 Nf6 Bf4 a6 e3
+2 e4 c5 Nf3 d6 c4 Nf6 Nc3 g6
+1 e4 c5 d4 cxd4 c3 d5 exd5
+2 e4 Nf6 e5 Nd5 d4 d6 Bc4
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Bc5 c3 d6 h3
+2 d4 Nf6 Nf3 d6 Bf4
+1 e4 c5 Nf3 Nc6 c3 Nf6 e5 Nd5
+1 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 Nce2 c5 c3 Nc6
+1 e4 e6 d4 d5 Nd2 c5 Ngf3
+1 e4 c5 Nf3 e6 c3
+2 e4 c5 Nf3 e6 c3 d5 exd5 Qxd5 d4 Nf6
+1 d4 d6
+2 d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5
+1 c4 e5 Nc3 Bb4
+1 d4 Nf6 Bg5 d5 e3 c6
+2 d4 Nf6 Bg5 d5 e3
+2 e4 c6 d4 d5 e5 Bf5 h4 h5 Bd3 Bxd3 Qxd3 e6 Nf3
+2 d4 d5 c4 c6 Nc3 Nf6 Nf3 dxc4
+2 Nf3 d5 g3 Nf6 Bg2 Bg4 O-O Nbd7
+2 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nf6
+2 e4 c5 Nc3 Nc6 Bb5
+2 Nf3 c5 c4 Nc6 Nc3 g6 g3 Bg7 Bg2 e6
+2 c4 e5 Nc3 Bb4 Nd5
+2 d4 Nf6 Nf3 e6 c4 Bb4+ Bd2
+3 Nf3 Nf6 d4 g6
+1 e4 Nc6 d4 e5 d5 Nce7
+2 e4 e5 Nc3 Nf6 Bc4
+2 e4 e6 d4
+1 e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6 Bb2 Bg7 g3 O-O Bg2
+1 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6
+1 e4 c5 c3 Nf6
+3 d4 d6 c4
+2 e4 e6 d4 d5 Nd2 c5 Ngf3 Nc6 exd5
+2 d4 g6 c4
+2 e4 e5 Nc3 Nc6 Bc4 Bc5
+1 d4 d5 Nf3 e6
+1 e4 c5 Nf3 e6 Nc3 a6 d4 cxd4 Nxd4
+3 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Nge7 Bd3
+2 g3 Nf6 Bg2
+3 c4 e6 Nf3 d5
+1 e4 e6 d4 d5 e5 c5 c3 Qb6 Nf3 Nc6
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e6 Nc3 a6 Be2 Qc7
+2 d4 Nf6 Nf3 g6 g3 Bg7 Bg2 O-O O-O d5 c4 c6
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nc6 Nc3
+2 e4 c5 Nf3 d6 b4 cxb4
+2 e4 c6 d4 d5 e5 Bf5 g4 Bg6 h4 h5
+2 e4 e6 d4 d5 e5 c5 c3 Qa5
+2 Nf3 Nf6 c4
+3 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Nd5 Nxd5 exd5 Nb8
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6
+1 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3
+2 e4 c5 Nf3 e6 d4 cxd4 c3
+2 e4 d5 exd5 Nf6 Bb5+ Bd7 Bc4
+1 d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3 Rb3 Qa5
+2 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ Qxf6 Nf3 h6
+3 d4 e5
+2 Nf3 d5 c4 d4
+1 d4 Nf6 Nf3 g6 Bf4
+2 e4 d5 exd5 Nf6 c4 c6
+2 d4 Nf6 Bf4 b6
+1 e4 c6 Ne2 d5 e5
+2 d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 g6 e4 Bxf1 Kxf1 d6 g3 Bg7 Kg2 O-O Nf3 Nbd7
+2 e4 c5 Nf3 d6 g3
+2 e4 e5 Nf3 Nf6 d3 d5
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5
+3 Nf3 Nf6
+2 e4 e6 Nc3 d5 Nf3
+1 e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Qf3
+2 e4 Nf6 e5 Nd5 c4 Nb6 d4 d6 exd6 exd6 Nc3 Be7
+2 d4 Nf6 c4 g6 Nc3 Bg7 Bg5 d6
+2 e4 c5 c3 d5 exd5 Qxd5 Nf3
+4 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6
+2 e4 c5 Nf3 d6 Nc3 Nf6
+2 e4 e5 Nf3 Nc6 Bb5 f5 d3 fxe4 dxe4 Nf6 O-O
+2 Nf3 g6 d4 Bg7 c4
+2 g3 g6 Bg2 Bg7
+2 c4 Nf6 g3 e6 Bg2 d5 cxd5 exd5 d4
+2 e4 e5 f4 d5 exd5
+2 e4 e6 f4 d5 e5 c5
+2 e4 e6 d4 d5 Nd2 c5 c3 Nc6 Ngf3
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Nd5 c4 Nb6 Bd3
+1 e4 c6
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O
+2 c4 c6
+2 d4 Nf6 c4 e6 Nc3 Bb4 f3 c5 a3 Bxc3+ bxc3
+3 d4 Nf6 Bf4 c5 e3
+1 e4 c5 Nc3 d6
+2 e4 c5 Nc3 Nc6 Nf3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nc3 f6 d4 exd4
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 O-O Bc5
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6 O-O
+2 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4 Nc3
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7 Nc3 Nf6
+2 e4 e6 d4 d5 e5 c5 c3 Nc6
+2 d4 d5 c4 e6 e3 Nf6
+2 d4 e6 e4 d5 Nc3 Nf6 Bg5
+1 e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3
+1 d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3
+1 e4 e6 d4 d5 Nd2 c5 Ngf3 Nc6
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 h6
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Be3
+2 d4 d5 c4 c6 Nf3 e6
+1 e4 e5 Nf3 Nc6 Bb5 d6
+1 e4 e5 Nf3 Nc6 Bb5
+2 e4 d6 d4 c6
+3 e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Bc5 c3 d6 h3 h6 O-O O-O
+2 d4 Nf6 Nf3 c5
+2 e4 c5 Nf3 d6 c3 Nf6 e5 dxe5 Nxe5
+2 e4 c6 d4 d5 e5 Bf5 h4 h5
+2 c4 g6 Nc3 Bg7
+2 e4 c5 Nf3 d6 c3
+3 e4 d5 Nc3
+3 e4 d6 d4 Nf6 Nc3 g6 Be3
+2 e4 Nc6 d4 e5 dxe5 Nxe5 f4 Nc6
+3 d4 e6 Nc3
+2 e4 e5 Nf3 Nc6 Nc3 Nf6
+2 d4 Nf6 Nc3 d5 Bf4 c6 e3 Bf5
+2 b3 d5 Bb2 e6 e3
+1 c4 c5 Nc3 Nc6 g3
+3 e4 c5 c3 d5 exd5 Qxd5 d4
+2 e4 e5 Nc3 Nf6 g3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6 Qd2 Nf6
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 e6 Bd3 Bb4
+2 e4 d5 exd5 Qxd5 Nc3 Qa5 d4 c6 Nf3 Nf6
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Be3
+2 e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O Bg5 Bg4
+2 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 Nce2 c5 c3 Nc6 a3
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 d6 N1c3 a6 Na3 b5 Nd5 Nf6
+1 e4 e6 d4 d5 Nd2 Nf6
+1 d4 e6 c4
+1 e3 e5 d3 d5
+1 d4 Nf6 Bf4 d6
+1 d4 Nf6 Nf3 d5
+2 e4 d6 d4 Nf6 Bd3 g6
+3 e4 c6 d4 d5 f3
+2 e4 c6 d4 d5 e5 Bf5 h4 h5 Bd3 Bxd3 Qxd3 e6 Bg5
+1 e4 d6 Nc3 Nf6
+2 e4 d6 d4 Nf6
+1 e4 d6 d4 Nf6 Nc3 e5
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nc6
+2 d4 Nf6 Bf4 d6 Nc3
+2 d4 e6 Bf4 f5
+1 b3 d5 Bb2
+2 e4 c5 Nf3 e6 d3 d5 Nbd2 Nc6
+3 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Nd7 Nf3 Ngf6
+2 e4 c6 Nf3 d5 exd5 cxd5 d4 Nf6
+2 e4 c6 d4 d5 e5 Bf5 h4
+2 e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3
+2 e4 c6 Nc3 d5 exd5 cxd5 d4 Nf6
+2 e4 c6 c4 d5 cxd5 cxd5 exd5 Nf6 Nc3 Nxd5
+1 e4 c5 Nc3 e6 g3 d5
+1 e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7
+2 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 c3 Nc6 O-O
+1 d4 d5 Nc3 Nf6
+2 d4 d5 c4 c6 Nc3 Nf6 Nf3 a6
+3 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Nc3 b5
+2 d4 c6 Nf3 d5
+1 d4 e6 c4 d5 Nc3
+2 d4 d5 c4 c6 Nc3 e6 e4 dxe4 Nxe4
+1 e4 c5 Nc3 d6 g3 Nf6 Bg2 g6 d3 Bg7
+2 e4 d6 d4 g6 Be3
+1 e4 c6 d4 d5 exd5 cxd5 c4 Nf6
+2 c4 c5 g3 g6 Bg2 Bg7 Nc3
+1 e4 c5 Nf3 g6
+1 e4 c5 Nf3 g6 d4
+2 e4 c5 Nf3 Nc6 g3
+2 d4 c5 Nf3
+1 e4 c5 Nf3 g6 c3
+2 d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 O-O Bd3
+2 e4 c5 Nf3 g6 d4 cxd4 Qxd4 Nf6 e5 Nc6 Qa4 Nd5
+2 e4 c5 Nc3 Nc6 Bb5 Nd4 Nf3
+2 d4 d5 e3
+2 e4 e6 d4 d5 exd5 exd5 Nf3
+1 d4 e6 c4 d5
+4 d4 Nf6 e3
+2 e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6
+2 e4 c5 Nf3 Nc6 b4 Nxb4 c3 Nc6 d4 cxd4 cxd4
+2 e4 e6 Nf3 d5 exd5 exd5 d4 Nf6 Bd3
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Nbd7
+2 e4 g6 d4 Bg7 Nc3 d6
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 Re1 Nd6 Nxe5 Nxe5 Rxe5+ Be7 Bf1 O-O d4
+2 d4 Nf6 c4 e6 Nc3 c5
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 d3 Bc5 O-O d6 c3 O-O
+3 d4 d5 c4 e6 Nf3 Nf6 g3 dxc4 Bg2
+2 g3 d5 Bg2 Nf6 c4
+2 d4 d5 Nf3 Nf6 c4 c6
+1 d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O
+2 d4 Nf6 Bf4 c5 e3 cxd4 exd4
+1 d4 Nf6 Bf4 g6 Nf3 Bg7 e3
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5
+1 e4 e5 f4 exf4
+3 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6
+1 e4 c5 c3 d6 d4 cxd4 cxd4 g6
+2 d4 d5 Nf3 Nf6 c4 e6 g3
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 O-O
+2 d4 e6 Nf3
+3 d4 d5 c4 e6 Nc3 Nf6 Nf3 Be7
+2 e4 e5 Nf3 d6 d4 Nc6
+2 d4 e6 c4 c5
+3 d4 d5 Nf3 Nc6
+4 e4 e5 d4 exd4 c3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4 d4 b5 Bb3 d5
+1 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3
+2 d4 Nf6 Bf4 c5 c3 cxd4 cxd4
+2 d4 d5 Bf4 c5 c3 Nc6 e3
+1 d4 Nf6 Bf4 d5 e3 c5 c3 Nc6
+1 d4 Nf6 Bf4 d5 e3 e6 Nf3 Bd6
+1 f4 d5 Nf3 Nf6
+1 d4 e6 c4 f5
+1 e4 e6 d4 d5 Nd2 c5 Ngf3 cxd4 Nxd4
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7 Nc3
+1 e4 e6 d4 d5 exd5 exd5 Nf3 Nf6
+3 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ Qxf6 Nf3 h6 Bd3 Bd6
+3 e4 c5 Nf3 Nc6 Bb5
+2 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7
+1 d4 Nf6 c4 g6 Nf3
+2 e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Qf3 f5 d3 Nxc3 bxc3 d4 Qg3
+2 d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O
+3 d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O
+2 d4 e6 c4 d5 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3 O-O Bd3
+2 d4 Nf6 Nf3 d5 e3
+1 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5
+2 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4
+3 e4 e6 d4 d5 exd5 exd5
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Bd3 Nd5
+2 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 Nf6
+1 e4 e5 c3
+1 e4 e5 Nc3 Nc6 Nf3 Nf6 Bc4
+2 d4 d5 Bf4 Nf6 e3
+2 g3 d5 Bg2
+2 e4 c5 c3 e5 Nf3 Nc6 Bc4
+2 e4 c5 Nf3 Nc6 Bb5 d6 O-O Bd7
+2 e4 d6 d4 Nf6 Nc3 g6 f3
+2 e4 c6 Nc3 d5 Qf3
+1 e4 c6 d4 d5 e5
+1 e4 g6
+2 d4 d5 Bf4 Nf6 Nf3 g6
+1 d4 Nf6 Bf4 d5 Nf3 Bf5 e3 e6
+1 d4 Nf6 c4 c5 d5 e6 Nc3
+2 e4 c5 Nf3 d6 Nc3 Nc6 d4 cxd4 Nxd4 Nf6 Bc4 e6 O-O Be7 h3
+1 e4 e6 d4 d5 exd5 exd5 Nf3 Bd6
+2 d4 d5 c4 e6 Nf3 c6
+2 d4 d5 Nc3 Bf5 Bf4 e6
+2 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nf3 Nc6 Nc3 Bg4
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nb3 Bb6 Nc3
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 h3 h6
+2 e4 e5 Nf3 Nf6 Nxe5 Nxe4 d4 d6
+2 d4 d5 Nf3 Nf6 Bf4
+2 d4 d5 Nc3 Nf6 Bf4 c6 e3 Bf5 f3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3
+2 d4 d5 c4 e5
+1 d4 d5 Bf4 c6
+2 d4 d5 Nc3 e6 Bf4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 f4 Nc6 Nxc6 bxc6 e5 Nd7 exd6 exd6 Be3
+2 e4 c5 Nf3 Nc6 c3 e6 d4 cxd4
+2 e4 c5 Bc4 Nc6 c3
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 h3 e5 dxe5 Nxe5
+1 e4 g6 d4 Bg7 Nc3
+2 e4 e6 d4 d5 exd5 exd5 Bd3
+1 c4 e5 g3
+2 c4 Nf6 g3
+2 c4 e5 g3 Nc6 Bg2 f5 Nc3 Nf6 b3
+1 c4 Nf6 g3 e6 Bg2 d5
+2 e4 d6 Nc3 Nf6 Bc4
+1 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6
+2 e4 e5 Nf3 Nc6 Bc4 Be7 O-O Nf6
+1 e4 e5 Nf3 Nc6 Bc4 Be7 c3
+2 e4 e5 Nf3 d5
+1 c4 Nf6 g3 g6
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 c6
+2 c4 g6 Nc3 Bg7 g3
+2 e4 c5 Be2
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4 e5
+3 d4 f5 Nf3 Nf6
+2 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 c4 Nf6 Nc3 Nc6 d4 cxd4 Nxd4 g6 f3 Bg7 Be3
+2 e4 c5 Nc3 d6 g3 Nf6 Bg2 g6 d3 Bg7 f4
+1 e4 c5 Nf3 e6 Nc3 Nc6
+4 e4 c5 Nf3 Nc6 Bb5 e6 O-O Nge7
+1 d4 Nf6 Nf3 e6 c4 d5
+1 d4 Nf6 c4 e6 g3 d5
+2 Nf3 c6
+2 e4 c6 d4 d5 e5 c5 dxc5 Nc6 f4
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2
+2 d4 Nf6 Bg5 e6 e4
+1 d4 Nf6 Nf3 e6 e3
+1 d4 Nf6 c4 d5 cxd5 Qxd5 Nc3
+1 e4 e5 Nf3 f5 d4 fxe4 Nxe5 Nf6
+1 e4 e5 Nc3
+2 e4 e5 Nf3 f5 d4 fxe4 Nxe5 Nf6 Bc4 d5 Bb3
+1 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6
+1 d4 e6 c4 d5 Nc3 c5
+2 d4 Nf6 Nf3 d5 c4 e6 Nc3
+1 d4 Nf6 Bf4 d5 e3 c5
+2 d4 e6 Bf4 d5 e3
+2 d4 Nf6 Nf3 g6 Bf4 Bg7 e3 d6 h3
+2 Nf3 Nf6 g3
+2 Nf3 d5 g3 Nf6 Bg2 c5 O-O Nc6 d4
+2 e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 f4 g6 Nc3 Bg7 Be3 O-O
+2 Nf3 d5 g3 Nf6 Bg2 e6
+2 e4 c5 f4 e6 Nf3
+2 e4 c5 f4 e6 Nf3 d5 e5 Nc6 c3
+1 Nf3 Nc6
+3 e4 e5 f4 exf4 Nf3
+1 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O
+2 e4 d5 exd5 Qxd5 Nc3 Qa5 d4
+3 e4 c6 c4
+2 d4 g6 Nc3 Bg7 e4 d6 Nf3
+3 e4 a6 d4
+2 d4 g6 c4 Bg7 Nc3
+2 e4 e5 Nf3 Nc6 Bb5 f5
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2
+5 e4 e5 Nc3 Nc6 Bc4 Nf6 d3
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6
+2 e4 c5 Nc3 e6 g3 d5 exd5 exd5
+2 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 Nc6 Nf3 Bg4 cxd5 Nxd5 Qb3 Bxf3 gxf3
+2 e4 e5 Bc4 Nf6 d4
+1 d4 Nf6 c4 b6 Nc3 Bb7 f3 d5 cxd5 Nxd5
+1 d4 e5 dxe5 Nc6 Nf3 Qe7 Nc3 Nxe5
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3
+2 d4 e5 dxe5 d6
+1 d4 d5 c4 e6 Nf3 Nf6
+2 d4 c5 d5 Nf6 c4 d6 Nc3 g6
+2 d4 d5 c4 c5 cxd5 Nf6
+2 d4 d5 Nf3 c5 e3
+1 d4 Nf6 Bg5 Ne4
+1 d4 d5 Nf3 c5
+2 d4 Nf6 Bg5 d5 Bxf6
+2 e4 c6 d4 d5 e5 Bf5 h4 h5 Bg5 Qb6 Bd3 Qxd4 Nf3 Qg4 Bxf5 Qxf5
+2 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 Nf3 Bg4 h3 Bh5 O-O Be7 Re1 O-O Bg5 Nbd7
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 N5f3
+2 e4 Nf6 e5 Nd5 c4 Nb6 d4 d6 exd6 cxd6
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 g3 e5
+2 e4 e5 Nf3 Nc6 Bb5 d6 O-O
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4 e5 Nf3 Be7 Bc4
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O c3
+2 e4 e5 Bc4 Nf6 d3 c6
+1 e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 exd6
+2 e4 c5 Nf3 Nc6 Bb5 e5 O-O
+1 c4 e5 g3 Nf6 Bg2
+2 e4 e6 d4 d5 exd5 exd5 Nf3 Bd6 Bd3 Ne7
+2 c4 Nf6 d4 e6 Nf3 Bb4+
+1 e4 e5 Nf3 Nf6 Nxe5
+1 Nf3 c5 g3
+1 d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O Be2
+1 d4 Nf6 c4 e5 dxe5 Ng4 Nf3 d6
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nf6 h3
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nf6 c3
+1 e4 Nf6 e5 Nd5 c4 Nb6 c5 Nd5 Nc3 e6
+3 d4 d5 c4 c6 Nf3 Nf6
+2 e4 e5 Nf3 Nf6 Nc3 Nc6 Bc4 Bc5
+2 e4 d6 d4 Nf6 Nc3 Nbd7
+1 e4 e5 Nc3 Nc6 Bc4 Nf6
+2 e4 d5 exd5 Qxd5 Nf3
+2 d4 d5 c4 Nf6 Nc3
+1 Nf3 c5 c4
+2 d4 Nf6 c4 d6 Nc3 Nbd7
+1 d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3
+2 d4 Nf6 c4 e5 Nf3
+2 c4 c6 d4 d5
+2 d4 d5 c4 c6 Nc3 Bf5
+1 e4 Nf6 e5 Nd5
+1 d4 Nf6 c4 e5 dxe5 Ng4
+2 e4 e5 Nf3 Nc6 Nc3 Nf6 a3
+2 e4 e5 Bc4 Nc6 Nf3 Nf6 d4 exd4 O-O Nxe4 Re1 d5 Bxd5 Qxd5 Nc3
+2 e4 e5 d4 exd4 Qxd4 Nc6 Qe3
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3
+2 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 a6 Qd2 b5
+2 d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O Bd3 d6 O-O
+2 e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Qf3 Nxc3 bxc3 Qh4+ g3 Qe4+ Qxe4 dxe4 Bg2 Nc6 Bxe4 Nxe5
+2 d4 d5 Bf4 Nf6 e3 c5 Nf3 Nc6 c3 Qb6
+2 c4 e5 Nc3 f5
+2 d4 d5 c4 c6 Nc3 Nf6 Nf3
+2 d4 d5 c4 e6 Nc3 Nf6 Nf3 a6
+3 d4 Nf6 c4 g6 Nc3 Bg7
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7
+2 Nf3 Nf6 b3 d5 Bb2
+2 c4 Nf6 Nc3 e5 g3 c6
+2 e4 c6 d4 d5 exd5 cxd5 Nf3 Nf6
+2 e4 e5 Nf3 Nc6 Bb5 Nf6
+1 c4 e5 Nc3 Nf6 g3
+2 d4 g6 Nf3 Bg7
+3 Nf3 d5 d4
+2 e4 c5 c3 Nf6 e5 Nd5 Nf3
+1 e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6 Nf3 Bf5
+1 e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6 Nf3 Bf5 Bc4 e6 O-O Nf6 Re1 Be7
+2 d4 Nf6 Bf4 d5 e3 c6
+2 e4 c6 b3 d5 Bb2 dxe4 Nc3 Nf6 Nge2 g6 Ng3
+2 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d3 d6
+1 e4 c5 b3
+2 e4 c5 f4
+2 Nc3 d5 e4 dxe4 Nxe4 Nf6 Ng3
+1 e4 c5 Nf3 Nc6 c3
+1 d4 c5 Nf3 cxd4 Nxd4 d5
+1 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 c4 Nc6 Be3 Nf6 Nc3
+2 e4 d5 exd5 Qxd5 Nc3 Qa5 Nf3 Nf6 Bc4
+1 e4 d5 exd5 Qxd5 Nc3 Qd6 d4
+2 d4 d5 Nf3 e6 c4
+1 e4 c6 c4 d5 cxd5 cxd5 exd5 Nf6 Nc3
+2 e4 g6 d4 Bg7 Nc3 d6 f3
+1 g3 e5 Bg2 d5 d3
+1 d4 g6 Bf4 Bg7
+1 d4 d5 c3
+4 Nf3 d5 d4 Nf6 g3
+1 d4 e6 c4 d5 g3
+3 d4 d6 Bf4
+2 e4 d5 exd5 Nf6 Nc3 Nxd5
+1 e4 c6 d4 d5 e5 Bf5 Bd3 Bxd3 Qxd3 e6 Ne2
+1 d4 e6 c4 Nf6 Nc3 Bb4
+2 e4 c5 Nf3 g6 Bc4 Bg7 O-O Nc6 c3
+2 d4 e6 Nf3 Nf6
+2 Nf3 d5 d4 Nf6 e3 e6 Bd3
+2 c4 Nf6 Nf3
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4 e5 Nf3
+2 c4 Nf6 Nf3 g6 Nc3 Bg7 e4 d6 d4 O-O Be2
+2 e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O
+2 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 h5 Bh7 Nf3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6
+2 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Nf6
+2 Nf3 c5 g3 Nf6 Bg2 g6 O-O Bg7 c4 O-O Nc3 Nc6 d4 cxd4 Nxd4
+1 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d4
+2 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d4 d5 c4 c6 Nc3
+2 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Bg5 Be7 Nxf6+
+2 Nf3 d5 g3 c5 Bg2
+2 c4 c6 g3 d5
+2 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Be2 cxd4 cxd4 Nge7
+1 d4 Nf6 Bf4 d5 e3 e6 Nf3
+1 Nf3 d5 g3 Nf6 Bg2 Bf5 O-O e6
+2 Nf3 d5 g3 Nf6 Bg2
+1 Nf3 Nf6 g3 g6 Bg2
+2 e4 e6 d4 d5 Nd2 c5 exd5 Qxd5 Ngf3 cxd4 Bc4 Qd6 O-O Nc6 Nb3
+2 d4 g6 c4 Bg7 Nf3 d6 Nc3
+1 e4 c5 b3 Nc6 Bb2
+2 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5
+1 e4 c5 Nc3 e6
+2 e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 cxd4 d6
+2 d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O
+2 d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5 Nbd7 e3
+3 d4 d5 c4 c6 Nf3 Nf6 g3 e6 Bg2
+2 d4 d5 c4 c6 Nf3 Nf6 g3 Bf5
+2 d4 Nf6 Nc3 d5 Bf4
+2 d4 Nf6 Nc3 g6 e4 d6 Be3 Bg7 f3 O-O Qd2
+2 d4 Nf6 Nc3 d5 Bf4 Bf5
+2 d4 Nf6 Nc3
+1 e4 e6 d4 d5 Nd2 Be7
+1 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 Ne2 Bd6
+2 e4 c5 c3 e5
+2 e4 c5 Nc3 Nc6 f4 d6 Nf3
+1 e4 c5 c3 Nc6 d4 cxd4 cxd4
+1 d4 d5 Bf4 Nf6 e3 c5
+2 e4 c5 Nc3 d6 f4 g6 Nf3 Bg7 Bc4
+2 e4 c5 Nf3 a6 c4 d6 d4 g6 Nc3 Bg7 Be3 cxd4 Bxd4 Nf6
+2 d4 d5 e3 Nf6 f4
+1 e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7
+1 d4 Nf6 c4 e5 dxe5
+1 e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3 Bg4
+2 e4 b6 d4 Bb7
+1 e4 c6 Nf3 d5 d3 Bg4 h3 Bxf3
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 O-O Ne7
+3 c4 e5 Nc3 Nf6
+2 e4 c5 Nc3 g6
+2 e4 c5 Nf3 a6 a4 Nc6
+2 b3 b6 Bb2 Bb7 e3 e6 Nf3 Nf6 Be2 Be7 O-O O-O
+1 e4 c5 Nf3 Nc6 d4 cxd4
+1 e4 c5 Nf3 a6 d4 cxd4 Nxd4 Nf6 Nc3
+2 d4 g6 Nf3
+1 e4 c6 d4 d5 exd5 cxd5
+2 d4 Nf6 Nf3 e6 Bf4 c5 c3
+3 d4 d5 Nf3 Bf5
+3 e4 c6 d4 d5 Nc3
+1 e4 c5 Nf3 Nc6 Bb5 e6 Bxc6
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 Nc3
+1 e4 c6 d4 d5 e5 c5 Nf3 cxd4 Nxd4 Nc6
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 h3 O-O Be3
+2 Nf3 Nf6 g3 b6 Bg2 Bb7
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3
+2 e4 c6 Nf3 d5 exd5 cxd5 d4 Nc6 Bd3 Bg4 c3
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nb3 Bb4
+2 c4 Nf6 g3 g6 Bg2 Bg7 Nc3 O-O d4
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4 Ng5
+2 b3 Nf6 Bb2
+2 d4 Nf6 c4 c5 d5 b5 cxb5 a6
+2 e4 b6 d4 Bb7 Nc3 e6
+2 d4 Nf6 Nf3 g6 Bg5 Bg7 e3
+2 e4 c5 Nf3 Nc6
+2 d4 Nf6 c4 e6 Nc3 d5
+1 d4 f5 c4 Nf6 Nc3
+2 d4 Nf6 Nf3 d5 Bf4 e6 e3 c5 c3 Nc6 Nbd2 Bd6
+1 d4 Nf6 c4 e6 Nf3 Bb4+
+2 d4 d5 c4 e6 Nf3 Nf6 Nc3 c6
+1 c4 c6 Nf3 d5
+2 c4 e5 Nc3 Nf6 d3
+2 d4 Nf6 Nf3 g6 c4 Bg7 Nc3 d6
+1 c4 Nf6 Nf3 g6 g3 Bg7 Bg2
+2 e3 Nf6 d4
+2 c4 Nf6 Nc3 g6 d4
+2 c4 c5 Nf3
+1 c4 Nf6 d4 g6 Nc3 Bg7
+1 c4 Nf6 Nc3 e5 Nf3
+2 e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3 Bg4 Bc4 Nd7
+1 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Bd7 Nf3 Bc6 Bd3 Nd7 Bg5
+1 e4 c5 Nf3 e6 g3 Nc6 Bg2 d5
+2 e4 c5 Nc3 e6 f4 d5
+3 d4 d5 c4 e6 Nc3 a6
+1 Nf3 c5 c4 Nc6 Nc3 g6 g3 Bg7 Bg2
+1 d4 d5 c4 e5 dxe5 d4 Nf3
+1 d4 d5 Bf4 Nf6 e3 e6 Nf3
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Nd5 Nxd5 exd5 Ne7
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6
+2 e4 Nc6 Nf3 d6 d4
+1 d4 Nf6 Nf3 e6 Bg5 h6 Bh4
+4 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6
+2 d4 d5 c4 c5
+2 Nf3 d5 c4 c6
+2 d4 Nf6 Bf4 c5 e3 g6
+2 d4 Nf6 Bf4 e6 Nf3
+1 b3 e5 Bb2 Nc6
+2 e4 d5 Nf3 dxe4 Ng5
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 f3 Bg7 Be3 O-O Qd2
+3 c4 e5 e3 Nf6
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 a6 Nd6+ Bxd6 Qxd6 Qe7
+2 e4 e5 Nf3 Nc6 Nc3 Nf6 d4 exd4 Nxd4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 f3 a6 c4
+2 Nf3 c5 b3
+2 e4 c5 Nc3 d6 f4
+1 d4 Nf6 c4 d6 Nc3 g6
+2 e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7 Bb5
+1 Nf3 Nf6 d4 d5 Bf4
+1 d4 d5 Nf3 Nf6
+2 c4 Nf6 Nc3 c5
+1 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 Nf3
+2 c4 Nf6 Nc3 e5 e4
+1 c4 c5 Nc3 Nf6
+2 c4 c5 Nc3 Nc6 e4
+1 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+
+1 c4 e5 Nc3 Nf6 Nf3
+3 e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Bd7
+1 d4 Nf6 Nf3 g6 c4
+1 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3
+2 Nf3 c5 g3 Nc6 Bg2
+1 e4 c5 b4 cxb4
+1 d4 Nf6 Nf3 d5 c4 dxc4
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6 c3 Bd6 Bd3 O-O
+1 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 Nc6
+4 e4 c5 Nf3 d6
+2 c4 c5 g3 Nc6 Bg2 g6 Nc3 Bg7
+1 c4 c6 g3
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 Bg4
+2 e4 c5 Nf3 Qc7
+2 d4 d5 c4 dxc4 e3 Nf6 Bxc4
+2 e3 Nf6
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nc6 Nc3 g6 Be3 Bg7
+2 e4 c6 Nc3 d5 exd5 cxd5 d4
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 d6 Be2
+3 d4 d5 c4 e6 Nc3
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6
+1 b3 e5 Bb2 Nc6 e3 d5 Bb5 Bd6 Nf3
+1 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nf3 Nc6
+2 c4 Nf6 d4 c5 d5 e6
+2 d4 d5 Nc3 Nf6 Bf4 e6 e3
+2 d4 c5 d5
+1 d4 d5 c4 c6 cxd5 cxd5
+1 e4 Nc6 d4 e5
+2 d4 d5 c4 dxc4 e4 e5
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Be2 O-O
+1 e4 e5 Nf3 Nc6 c3 Nf6
+2 d4 d5 c4 e6 Nc3 Nf6 Nf3 Be7 e3 O-O
+1 d4 d5 c4 c6 Nf3
+2 d4 d5 c4 e6 Nf3 Nf6 g3 c5 cxd5
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4
+2 e4 d6 d4 g6
+2 e4 e6 Nf3 d5 exd5 exd5 d4 Nf6 Bd3 Bd6 O-O O-O Bg5
+2 d4 d6 Nf3 Nf6 c4
+2 Nf3 Nf6 c4 c5
+2 d4 c5 d5 e6
+2 d4 Nf6 c4 e6 Nf3 b6
+1 d4 g6 c4 Bg7 Nc3 d6
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6
+2 e4 c6 Nf3 d5 e5 Bg4
+1 e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 f4 dxe5 fxe5
+1 e4 e5 Nf3 d6 d4
+1 e4 c5 Nf3 d6 Bb5+
+2 e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7
+2 e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nf3 g6 Nc3 Bg7 Bg5
+2 e4 e6 d4 d5 Nc3 Nf6 Bg5
+1 c4 Nf6 d4 g6 Nc3
+2 Nf3 Nf6 g3 d5 Bg2
+1 d4 Nf6 Nc3 g6 e4 d6 f4 Bg7 Nf3
+1 g3 d5 Bg2 c6
+1 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6
+1 e4 e6 f4 d5 e5 c5 Nf3 Nc6
+1 e4 c5 b4 cxb4 a3
+1 e4 c5 b4 cxb4 a3 d5
+2 e4 c5 Nf3 Nc6 c3 e6 d4 d5 e5
+2 e4 e5 d4 exd4 Nf3
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Be7
+2 e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 exd6 cxd6
+2 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 Ne2 Bd6 O-O O-O
+1 d4 Nf6 Nc3 d5 Bf4 c6 e3
+2 d4 d5 c4 c6
+1 d4 c6 c4
+2 c4 c5 Nf3 Nf6 g3 g6 Bg2
+2 e4 c5 Nf3 g6 d4 cxd4 Qxd4 Nf6 Bb5
+2 e4 c5 Nf3 d6 d4 cxd4
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O O-O c3 h6
+2 e4 c6 Nf3 d5 Nc3 Nf6
+2 Nf3 Nf6 d4 d5
+2 Nf3 Nf6 d4
+2 e4 e5 Nf3 d5 exd5 e4 Qe2 Nf6
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6
+1 d4 Nf6 Bf4 g6 e3
+3 d4 d5 Nf3 Nf6 Bf4 c5 e3
+2 d4 d5 Bf4 Nf6 e3 Bf5
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 O-O
+1 e4 c6 d4 d6
+2 d4 c6 c4 d6
+1 e4 d5 exd5 Qxd5 Nc3 Qa5 d4 c6
+2 e4 c5 Nf3 Nc6 Bb5 g6 O-O Bg7 Re1 Nf6
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6 Bd3 d5
+1 d4 Nf6 c4
+3 e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2
+2 e4 e6 d4 d5 Bd3 Nf6
+2 d4 e6 c4 d5 g3 Nf6
+1 c4 e6 g3 d5 Bg2 Nf6 Nf3
+2 e4 c5 c4 Nc6 Nc3
+1 d4 Nf6 Nf3 g6 Bf4 Bg7
+1 e4 c6 Nf3 d5 Nc3 Bg4
+2 d4 Nf6 Nf3 g6
+2 d4 d5 Bf4 Nc6 e3
+2 d4 Nf6 Bf4 g6 Nc3
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6 c3 Bd6 Bd3 O-O Qc2 h5 Ne2
+1 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 e5 d5 Bb5 Ne4 cxd4
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 O-O
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5
+2 d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3
+1 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4
+1 Nf3 Nf6 g3 g6 Bg2 Bg7 O-O O-O d4 d5 c4
+2 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7
+2 e4 d5 exd5 Nf6 Nf3
+1 d4 d5 Bf4 Nf6 Nf3
+1 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3
+1 e4 e6 d4 d5 Nd2 dxe4 Nxe4 Bd7 Nf3 Bc6 Bd3 Nd7 Bg5 Be7 Bxe7 Qxe7
+2 c4 c5 Nf3 Nc6 d4 cxd4 Nxd4
+1 e4 e6 c4
+1 c4 c5
+2 e4 c5 Nc3 Nc6 f4 e6 Nf3
+3 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d4
+1 e4 c5 Nf3 Nc6 Bc4
+2 d4 c5 d5 Nf6 c4
+2 e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4
+2 d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5
+1 d4 Nf6 Nf3 g6 Bg5 Bg7
+2 c4 e5
+1 e4 e6 b3 d5 Bb2 Nf6 e5 Nfd7 f4 c5
+1 e4 c6 d4 d5 e5 Bf5 g4 Bg6 h4
+1 e4 c5 a3 g6
+1 e4 d5 exd5 Qxd5 Nc3 Qa5 Nf3
+2 d4 Nf6 c4 e6 Nc3 Bb4 Qc2
+2 d4 c6
+2 d4 d5 Bf4 c5 e3 cxd4 exd4
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O
+2 d4 d5 c4 e6 Nf3 Nf6 g3
+2 d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Nc6 Bf4
+2 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2
+1 e4 c6 d4 d5 e5 Bf5 g4
+2 d4 Nf6 c4 g6 Nc3 Bg7 f3 O-O e4 d6 Be3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Be3 Bb4
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 h3 g6 Nf3 Bg7
+1 e4 e5 d4 exd4 Nf3 Nc6 Bc4
+1 e4 c6 d4 d5 e5 Bf5 Bd3 Bxd3 Qxd3 e6
+1 e4 c6 Nf3 d5 Nc3
+2 c4 f5 Nc3
+1 e4 e5 Bc4
+1 Nf3 e6 d4 d5 c4
+1 d4 Nf6 Nc3 d5 Bf4 a6 e3
+2 d4 Nf6 c4 d6 Nf3
+2 d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6 O-O
+1 d4 Nf6 c4 g6 Nf3 Bg7 g3
+2 e4 e6 d4 d5 Bd3
+2 e4 e6 d4 d5 Nd2 Nc6 Ngf3 Nf6 e5 Nd7
+1 e4 c5 c3 d5 exd5 Nf6
+2 e4 d6 d4 g6 f4 Bg7 Nf3
+2 e4 c5 c3 Nc6 d4 cxd4 cxd4 d5
+1 e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3
+1 c4 Nf6 Nc3
+1 c4 Nf6 Nc3 d5 cxd5 Nxd5
+1 d4 Nf6 Nf3 e6 g3 b6 Bg2 Bb7 O-O
+1 d4 Nf6 Nc3 d5 Bf4 c5
+1 d4 d5 c4 c6 Nf3 Nf6 Nc3
+2 e4 c5 Nf3 Nc6 Bc4 e6
+1 d4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4 Bf5 e3 e6
+1 d4 Nf6 c4 e6 Nc3 Bb4 Bd2 O-O e3
+2 d4 d5 c4 e6 Nf3 Nf6 e3 Be7
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 g6
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7 Nc3 Nf6 a3
+1 e4 c5 c4
+1 e4 e5 Nf3 Nc6 Bb5 f5 d3 fxe4 dxe4 Nf6
+2 c4 c5 Nc3 Nc6 g3 Nf6 Bg2
+2 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O Nc6
+2 e4 e5 Nf3 Nc6 Bc4 Be7 O-O d6
+1 d4 Nf6 c4 g6 g3 Bg7 Bg2 O-O Nf3
+2 d4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6
+2 e4 d6 d4 Nf6 Nc3 e5 Nf3 Nbd7
+1 d4 Nf6 c4 g6 Nf3 Bg7 g3 O-O Bg2 d6
+1 e4 d6 d4 Nf6 Nc3 e5 Nf3
+1 d4 d5 Bf4 e6 e3
+1 d4 d5
+2 d4 d5 c4 dxc4 Nc3
+3 d4 d5 c4 e6 Nc3 c6
+2 e4 c5 Bc4 e6 Qe2 Nc6 c3
+1 c4 g6
+1 e4 e5 Nf3 Nf6 d4 Nxe4
+1 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O Nf6 Re1 Nc6
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e6 f3
+2 e4 e5 Nf3 Qe7 Nc3 c6
+3 d4 Nf6 Bf4 e6 e3
+1 d4 Nf6 Bf4 d5 e3 e6
+1 d4 Nf6 Nf3 e6 g3
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nb3
+1 e4 e5 Bc4 Nf6
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 d6
+1 d4 e5 dxe5 Nc6 Nf3 Qe7
+3 e4 e5 Nf3 Nf6 Nc3 Nc6
+1 e4 e6 d4 d5 exd5 exd5 Bd3 Nf6 Ne2
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Nc3 b5 a3 Bb7
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng3 h5
+1 e4 e5 Nc3 Nc6 Nf3
+1 e4 d5 exd5 Nf6 d4
+2 d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nc3 Qe7
+2 d4 d5 c4 c6 Nc3 Nf6 Nf3 e6 Bg5
+1 d4 d5 c4 dxc4 e4
+1 e4 c6 Nf3 d5 exd5 cxd5 d4
+1 d4 e6 c4 d5 Nc3 Nf6 cxd5 exd5 Bg5
+1 d4 Nf6 c4 d6 Nc3
+2 d4 Nf6 Nc3 d6 e4
+1 e4 Nc6
+2 e4 e5 Nc3 Nc6 f4
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5
+1 e4 e5 Nf3 Nc6 d4 exd4
+2 d4 Nf6 c4 e6 Nc3 d5 Nf3
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 d6 N1c3 a6 Na3
+1 e4 c5 Nc3 Nc6 Bc4
+1 e4 e5 Nf3 Nc6 c3 Nf6 d4
+2 d4 e6 c4 f5 Nc3 Nf6
+2 e4 c5 Nf3 g6 c3 d5 exd5 Qxd5 d4 Bg7
+1 c4 Nf6 d4
+2 e4 e5 Nf3 Nc6 Bb5 Nf6 O-O
+1 d4 d5 Bf4 c5 e3 Nc6
+1 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7
+1 e4 e5 Nf3 Nc6 Bb5 f5 d3 fxe4 dxe4
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 e5 d5 Bb5 Ne4 cxd4 Bb6
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6
+2 e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Nc3
+1 d4 Nf6 c4 e6 Nc3
+1 d4 f5 Nf3
+2 d4 d5 Nf3 Nf6 e3 Bf5 Ne5
+2 e4 e5 Nf3 d5 Nxe5 Nf6
+2 f4 d5 Nf3 c5
+2 e4 c5 b3 Nc6 Bb2 d6
+1 e4 d6 d4 Nf6 Bd3
+2 e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 c3 c5
+1 d4 Nf6 Nf3 e6 Bg5
+2 e4 c5 d4 cxd4 c3 d3 Bxd3 d6 c4
+1 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4
+1 e4 c5 Nc3 Nc6 f4 d6 Nf3 g6 Bb5
+1 Nf3 d5 g3 Nf6 Bg2 Bf5
+1 c4 Nf6 g3 g6 Bg2 Bg7 Nc3
+1 d4 Nf6 c4 e6 Nc3 d5 cxd5
+1 c4 e6 d4
+1 c4 Nf6 d4 g6 Nf3
+1 d4 d5 Nc3 Bf5
+1 d4 d5 Bf4 c5 e3 Nc6 c3
+1 d4 Nf6 c4 e6 Nf3 b6 g3
+1 e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6
+2 e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Nf3
+3 e4 e5 Nf3 Nc6 d4
+1 e4 e6 d4 d5 e5
+2 d4 d5 c4 c6 Nf3 Nf6 Nc3 Bf5
+2 e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 c3 Nxe4 d4 d5
+2 e4 d5 exd5 Nf6 Bb5+ c6 dxc6
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6 Be2 O-O O-O
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e6
+1 e4 c5 Nf3 Nc6 Bb5 g6 O-O Bg7
+1 e4 c5 d4 cxd4 c3 dxc3 Nxc3 e6 Nf3
+2 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6
+1 d4 d5 c4 c6 Nc3 Nf6
+1 d4 Nf6 c4 c5
+1 e4 e5 Nf3 Nf6 Nc3 Nc6 Bc4
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7
+1 e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 Re1 Nd6
+2 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3
+1 e4 d5
+1 e4 d6 d4 g6 Nc3 Bg7
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4
+2 e4 Nc6 d4 e5 d5 Nce7 c4 Ng6 Nc3 Bc5
+1 e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O
+1 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7
+1 e4 e6 c4 d5 cxd5 exd5 exd5 Nf6
+3 c4 Nf6 Nc3 g6 g3 Bg7 Bg2 O-O
+2 d4 Nf6 g3 g6
+2 d4 d5 c4 c6 g3 Nf6 Bg2
+1 d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O
+1 e4 c5 Nf3 g6 d4 cxd4 Nxd4
+1 e4 c5 Nf3 Nc6 Bc4 g6
+2 e4 c6 d4 d5 e5 c5 c3 Nc6 Nf3 Bg4 Be2 e6
+1 e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 c5 Nb5
+1 e4 Nc6 d4 d5
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6
+1 e4 d5 exd5 Qxd5 Nc3 Qe6+ Be2
+2 e4 c5 c3 d5 exd5 Qxd5 d4 Nf6 Nf3 Nc6
+1 d4 e6 e4 d5 Nc3
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Bd3
+1 e4 e5 Nf3 Nc6 Bc4 Nf6
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 Bc4
+1 e4 c5 Nf3 Nc6 b4
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Qf3
+2 d4 Nf6 Bg5
+1 c4 Nf6 Nc3 g6
+1 c4 e6 d4 d5
+1 c4 g6 Nc3
+1 c4 c5 g3 Nc6 Bg2 g6
+1 c4 e5 g3 Nc6 Bg2
+1 e4 c5 d4 cxd4 c3 d5
+1 c4 c5 g3 Nc6 Bg2 g6 Nf3 Bg7 O-O
+1 d4 d5 c4 c6 cxd5 cxd5 Nf3
+1 e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4
+1 e4 e5 Nf3 Nf6 Bc4
+1 d4 Nf6 c4 e6 Nf3
+2 e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Nc3
+1 e4 Nc6 d4
+1 e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5
+2 d4 d5 Nf3 e6 e3 c5 b3
+2 Nf3 c5 d4 cxd4
+1 e4 b6
+2 Nf3 d5 d4 e6
+1 e4 e5 Bc4 Nf6 d3
+1 e4 c5 c3 g6
+1 e4 e5 d4 exd4
+1 e4 c5 Nf3 e6 c3 d5 exd5
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3
+1 d4 f5 c4
+1 d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3
+1 Nf3 d5 b3 c5 Bb2
+1 d4 Nf6 c4 c5 d5
+2 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 d6 c3 Bd7 O-O g6
+1 e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5
+1 e4 e6 d4 d5 e5 c5 c3
+1 d4 Nf6 Nf3 d5 Bf4 e6 e3 c5
+2 d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3
+2 e4 c6 d4 d5 e5 c5 Nf3 cxd4 Nxd4 Nc6 Nxc6 bxc6 Bd3
+1 e4 d6 d4 Nf6 Nc3
+1 d4 Nf6 Nf3 g6 Nbd2 Bg7 e4 d6
+1 c4 c5 Nc3 Nc6
+2 e4 g6 d4 Bg7 c4
+1 c4 g6 d4 Bg7 Nc3
+2 d4 Nf6 Nf3 c5 d5
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3
+1 d4 d5 Nc3
+2 d4 f5 Nc3
+1 d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6
+1 d4 Nf6 Nf3 d5 Bf4 e6 e3
+1 f4 d5
+1 d4 e6 c4 d5 Nc3 Nf6 Bg5
+1 e4 d6 Nc3
+2 f4 e6
+1 e4 d6 d4
+1 e4 c5 Nf3 a6 d4 cxd4 Nxd4
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 a6 Nd6+ Bxd6 Qxd6
+2 d4 Nf6 c4 e6 g3 Bb4+ Bd2
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6
+1 d4 d5 c4 c6 g3
+1 e4 e6 Nf3 d5 exd5 exd5 d4
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4
+2 e4 c5 c3 d6 d4 Nf6 Bd3
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5
+1 d4 d5 c4 e6 cxd5 exd5 Nc3
+2 e4 c5 c3 d5 exd5 Nf6 d4
+1 d4 Nf6 c4 e6 Nc3 Bb4 Bd2 O-O
+2 d4 d5 Nf3 Nf6 g3 Bf5 Bg2 e6 O-O
+1 e4 c5 d4 cxd4
+1 e4 c5 c3 d5
+1 e4 c5 Nf3 Nc6 c3 Nf6 e5 Nd5 d4 cxd4 cxd4
+1 e4 Nf6 e5 Nd5 c4 Nb6 d4 d6 f4
+1 d4 d5 c4 dxc4 Nf3 Nf6
+1 d4 Nf6 g3
+1 d4 Nf6 Nf3 g6 Nbd2 Bg7
+1 Nf3 d5 d4 Nf6
+1 e4 c5 Nf3 a6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nf3
+1 d4 Nf6 c4 g6 Nc3 Bg7 Bg5
+1 d4 Nf6 Nf3 e6 c4 d5 Nc3
+1 e4 c6 d4 d5 e5 Bf5
+2 Nf3 c5 g3 d5
+1 e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4
+1 e4 e6 d4 d5 Nc3
+2 e4 e5 Nf3 Nc6 Bb5 g6
+1 e4 c5 Nf3 d6 d4 cxd4 Nxd4 g6
+1 d4 g6 Bf4
+1 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O
+1 e4 d5 exd5 Nf6 d4 Nxd5
+1 e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nc3 f6 d4
+1 d4 d5 c4 e5 dxe5
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O d6
+2 e4 c5 Nf3 e6 c3 Nf6 e5 Nd5 d4 cxd4 cxd4 d6 exd6 Bxd6 Bd3 O-O O-O
+2 e4 c6 d4 d5 e5 c5 Nf3 Nc6 dxc5 e6 Be3 Nh6 c3 Nf5 Bd4 Be7
+1 e4 e6 d4 d5 Nc3 Nf6 e5
+3 e4 c6 d4 d5 e5 c5 c3 Nc6
+1 d4 d5 c4 c6 Nc3
+1 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 h3 O-O
+2 e4 e5 Nf3 Nc6 Bc4 Be7 c3 Nf6
+1 e4 e5 Nf3 Nc6 d4 exd4 Nxd4
+1 e4 g6 d4
+2 d4 Nf6 Bg5 Ne4 h4
+1 c4 Nf6
+1 d4 g6 c4 Bg7 Nc3 d6 Bf4 Nd7
+1 d4 d6 e4
+1 d4 g6 Nf3 Bg7 Bf4
+1 e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5
+1 d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 Qe2
+1 e4 c6 d4 d5 e5 Bf5 Nf3
+1 e4 c5 c3 Nf6 e5 Nd5 d4 cxd4
+1 d4 d5 Nc3 Nf6 Bf4 a6
+1 d4 Nf6 Bf4 d5
+1 d4 d6 Nf3 g6
+1 Nf3 Nc6 d4
+1 d4 d5 c4 e6 Nc3 Nf6 Nf3
+1 e4 c5 Bc4
+1 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3
+1 e4 e6
+1 e4 c5 c3 d6 d4
+1 e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 cxd4
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3
+1 e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3 Bg5 Nc2 O-O
+2 d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O Be2 d6 O-O
+1 e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6+ exf6 c3 Bd6 Bd3 O-O Ne2
+1 d4 Nf6 Bg5 e6 Nd2 d5 e3
+1 e4 c5 Nf3 Nc6 Bb5 e6 Bxc6 bxc6
+1 e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7
+1 d4 Nf6 Nf3 g6 g3
+1 d4 Nf6 c4 g6 Nc3 d6 e4 Bg7
+1 e4 e5 Nf3 Nf6 Nc3 Bb4
+1 d4 d5 c4 e6 Nf3 Nf6 Nc3 b6
+1 d4 d5 c4 e6 Nc3 Nf6 Bg5
+1 e4 e5 Bc4 Nf6 d3 Nc6
+1 d4 g6 Nc3 Bg7
+2 c4 Nf6 Nc3 e6 e4
+1 e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Bc5 c3 d6
+1 e4 e5 Nf3 Nc6 Nc3 Nf6 g3
+1 d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5
+1 e4 c5 Nf3 e6 g3
+2 d4 Nf6 Bf4 c5 e3 cxd4 exd4 Qb6 Nc3 a6 a3
+1 e4 e5 Nf3 Nc6 Bb5 Nge7
+1 d4 Nf6 Nf3 e6 Bf4 c5
+1 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Be7 Nf3
+1 d4 d5 Nf3 Nf6 Bf4 e6 e3
+1 b3 e5 Bb2 Nc6 e3 d5 Bb5 Bd6
+1 d4 g6 c4 Bg7 Nc3 Nf6 e4
+1 e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6
+1 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 Nc3 Nc6 Be3
+1 e4 c6 d4 d5 Nd2 dxe4 Nxe4 Bf5 Ng3 Bg6
+1 e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7`;
+const trie={c:{},w:0};
+const bookLines=BOOK.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const a=l.split(/\s+/);return{w:+a[0],mv:a.slice(1)};});
+for(const L of bookLines){let n=trie;for(const t of L.mv){n.c[t]=n.c[t]||{c:{},w:0};n=n.c[t];n.w+=L.w;}}
+const REP={0:[
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Bg5",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6 Be2",
+"e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5",
+"e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 Nc3 Bg7 Be3 Nf6 Bc4",
+"e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e6 Nc3 Qc7 Be3",
+"e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6 Bd3",
+"e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 Bd3 Nf6 O-O",
+"e4 c5 Nf3 g6 d4 cxd4 Nxd4 Nc6 c4",
+"e4 c5 Nf3 a6 c3",
+"e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O h3 a6 a4",
+"e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6 a4",
+"e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6 O-O O-O",
+"e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O",
+"e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3",
+"e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3",
+"e4 c6 d4 d5 e5 c5 c3 Nc6 Nf3",
+"e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3",
+"e4 e6 d4 d5 e5 c5 c3 Qb6 Nf3 Nc6 a3",
+"e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4",
+"e4 d5 exd5 Nf6 d4 Nxd5 Nf3",
+"e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2",
+"e4 g6 d4 Bg7 Nc3 d6 Be3",
+"e4 Nf6 e5 Nd5 d4 d6 Nf3"],
+1:[
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7 O-O O-O",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6 Bb3 b5",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 h3 e5 Nde2 h5",
+"e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 f3 e5 Bb5+ Bd7",
+"e4 c5 Nf3 d6 Bb5+ Bd7 Bxd7+ Qxd7 O-O Nc6 c3 Nf6",
+"e4 c5 Nf3 d6 c3 Nf6 Be2 Nc6",
+"e4 c5 Nf3 d6 Nc3 Nf6 d4 cxd4 Nxd4 a6",
+"e4 c5 Nc3 Nc6 Nf3 d6 d4 cxd4 Nxd4 Nf6",
+"e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6",
+"e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7",
+"e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6",
+"e4 c5 d4 cxd4 c3 Nf6 e5 Nd5",
+"e4 c5 Bc4 e6",
+"e4 c5 f4 d5",
+"d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 b6",
+"d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O",
+"d4 Nf6 c4 e6 Nc3 Bb4 f3 d5 a3 Be7",
+"d4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Be7 O-O O-O",
+"d4 Nf6 c4 e6 Nf3 b6 a3 Bb7 Nc3 d5",
+"d4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4",
+"d4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bf4 O-O e3 c5",
+"d4 Nf6 Nf3 e6 c4 b6",
+"d4 Nf6 Nf3 e6 Bf4 c5 e3 b6",
+"d4 Nf6 Nf3 e6 g3 b5 Bg2 Bb7",
+"d4 Nf6 Nf3 e6 Bg5 c5 e3 Be7",
+"d4 Nf6 Bf4 e6 e3 c5 Nf3 Nc6",
+"d4 Nf6 Bg5 e6 e4 h6 Bxf6 Qxf6",
+"d4 Nf6 Nc3 d5 Bg5 Nbd7",
+"d4 Nf6 Nc3 d5 Bf4 e6",
+"d4 Nf6 e3 e6",
+"d4 Nf6 c4 e6 Nc3 Bb4 Bg5 h6 Bh4 c5",
+"c4 Nf6 Nc3 e6 e4 d5 e5 d4",
+"c4 Nf6 Nc3 e6 Nf3 Bb4",
+"c4 Nf6 g3 e6 Bg2 d5 Nf3 Be7",
+"c4 Nf6 Nf3 e6 g3 d5 Bg2 Be7",
+"c4 Nf6 Nf3 e6 Nc3 Bb4",
+"Nf3 Nf6 c4 e6 Nc3 Bb4",
+"Nf3 Nf6 g3 d5 Bg2 e6 O-O Be7",
+"Nf3 Nf6 d4 e6",
+"g3 Nf6 Bg2 d5",
+"b3 e5 Bb2 Nc6",
+"f4 d5 Nf3 Nf6"]};
+const OPS=[{"id":"w_e4","side":0,"name":"1.e4: Open Sicilian and Italian Game","short":"1.e4","weight":4,"rules":[["*",{"0":["e4"]}]],"pre":[[["e4","c5"],"Nf3"],[["e4","c5","Nf3","d6"],"d4"],[["e4","c5","Nf3","Nc6"],"d4"],[["e4","c5","Nf3","e6"],"d4"],[["e4","e5"],"Nf3"],[["e4","e5","Nf3","Nc6"],"Bc4"]],"lines":["e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3","e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 Nc3","e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 c3","e4 e5 Nf3 Nc6 Bc4 Be7 O-O","e4 e5 Nf3 Nf6 Nxe5 Nxe4 d4","e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3","e4 e5 Nf3 d6 d4 Bg4 c3","e4 e5 Nf3 d5 exd5","e4 e5 Nf3 Qe7 Bc4","e4 e5 Nf3 f5 d4 fxe4 Nxe5 Nf6 Bc4","e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 a3","e4 e6 d4 d5 Nc3 dxe4 Nxe4 Be7 Nf3","e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6 Qxf6 Nf3 h6 Bd3","e4 e6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Nf3 Ngf6 Bg5","e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3","e4 e6 d4 b6 c4 Bb7 Nc3 Bb4 Bd3 f5 f3","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 e6 Be3","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e6 f3","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 Bc4","e4 c5 Nf3 d6 d4 cxd4 Nxd4 g6 c4","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nc6 Nc3","e4 c5 Nf3 g6 d4 cxd4 Nxd4 Bg7 Nc3 Nc6 Be3","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 g6 c4 Bg7 Be3 Nf6 Nc3 O-O Be2 d6 Qd2","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 d6 N1c3 a6 Na3","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e5 Nb5 a6 Nd6 Bxd6 Qxd6","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 d6 Nc3","e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 e6 Nc3","e4 c5 Nf3 e6 d4 cxd4 Nxd4 a6 c4 Qc7 Nc3 Nf6 a3","e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6 Qd2","e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 Nc6 Be3","e4 c5 Nf3 Nf6 e5","e4 c5 Nf3 a6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Nf3","e4 c6 d4 d5 e5 Bf5 h4 h5 Bg5 Qb6 Bd3","e4 c6 d4 d5 e5 c5 c3 Nc6 Nf3","e4 c6 d4 d6 Bd3","e4 Nf6 e5 Nd5 d4 d6 c4 Nb6 f4 dxe5 fxe5","e4 g6 d4 Bg7 Nf3","e4 d6 d4 Nf6 Nc3 g6 f4 Bg7 Nf3 O-O Bd3 Bg4 h3","e4 d6 d4 Nf6 Nc3 e5 Nf3","e4 d6 d4 g6 Nc3 Bg7 Nf3","e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3","e4 d5 exd5 Qxd5 Nc3 Qa5 d4","e4 d5 exd5 Qxd5 Nc3 Qa5 d4 c6 Nf3","e4 d5 exd5 Qxd5 Nc3 Qd8 d4 c6 Nf3 Bf5 Bc4 e6 O-O Nf6 Re1 Be7 Ne5","e4 d5 exd5 Qxd5 Nc3 Qe6 Be2","e4 d5 exd5 Nf6 d4 Nxd5 c4","e4 Nc6 d4 d5 e5","e4 Nc6 d4 e5 d5 Nce7 c4","e4 b6 d4 Bb7 Nc3 e6 a3","e4 a6 d4"],"main":["e4","c5","Nf3","Nc6","d4","cxd4","Nxd4","Nf6","Nc3","e5","Ndb5","d6","Bg5","a6"]},{"id":"w_qg","side":0,"name":"Queen's Gambit","short":"1.d4 2.c4","weight":3,"rules":[["*",{"0":["d4"],"2":["c4"]}]],"pre":[],"lines":["d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3","d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 Be7 e3","d4 d5 c4 e6 Nc3 Be7 Nf3","d4 d5 c4 e6 Nc3 a6 e3","d4 d5 c4 e6 Nc3","d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5","d4 d5 c4 e5 dxe5 d4 Nf3","d4 d5 c4 dxc4 e3","d4 d5 c4","d4 d5 c4 c5 cxd5","d4 Nf6 c4 g6 Nc3 d6 e4 Bg7 Be2","d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 O-O Be2","d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O","d4 Nf6 c4 d6 Nc3 g6 e4","d4 Nf6 c4 e6 Nc3 Bb4 Bd2 O-O e3","d4 Nf6 c4 e6 Nc3 d5 cxd5","d4 Nf6 c4 e5 dxe5 Ng4 Nf3 d6 exd6","d4 Nf6 c4 d5 cxd5 Qxd5 Nc3 Qd8 e4","d4 Nf6 c4 c5 d5 e6 Nc3","d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3","d4 Nf6 c4 b6 Nc3 Bb7 f3 d5 cxd5 Nxd5 e4","d4 e5 c4","d4 d6 c4","d4 g6 c4 Bg7 Nc3 Nf6 e4","d4 g6 c4 Bg7 Nc3 d6 Bf4 Nd7 Nf3","d4 c5 c4","d4 e6 c4 d5 Nc3 Nf6 Bg5","d4 e6 c4 d5 Nc3 c5 cxd5","d4 e6 c4 Nf6 Nc3 Bb4 e3","d4 e6 c4 f5 Nc3","d4 f5 c4 Nf6 Nc3","d4 c6 c4"],"main":["d4","Nf6","c4","g6","Nc3","Bg7","e4","d6","Nf3","O-O","Be2","e5","O-O"]},{"id":"w_lon","side":0,"name":"London System","short":"1.d4 2.Bf4","weight":2,"rules":[["*",{"0":["d4"],"2":["Bf4"],"4":["e3","Nf3"]}]],"pre":[],"lines":["d4 d5 Bf4 e6 e3 Nf6 Nf3","d4 d5 Bf4 Nf6 e3 c5 Nc3","d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3","d4 d5 Bf4 c6 e3","d4 d5 Bf4 c5 e3 Nc6 c3","d4 Nf6 Bf4 d5 e3 c5 c3 Nc6 Nf3","d4 Nf6 Bf4 d5 e3 e6 Nf3 Bd6 Bg3","d4 Nf6 Bf4 g6 e3","d4 Nf6 Bf4 c5 e3 cxd4 exd4","d4 Nf6 Bf4 d6 e3","d4 Nf6 Bf4 e6 e3","d4 e5 Bf4","d4 d6 Bf4","d4 g6 Bf4 Bg7 e3","d4 c5 Bf4","d4 e6 Bf4","d4 f5 Bf4","d4 c6 Bf4"],"main":["d4","Nf6","Bf4","d5","e3","e6","Nf3","Bd6","Bg3"]},{"id":"w_eng","side":0,"name":"English Opening","short":"1.c4","weight":1,"rules":[["*",{"0":["c4"],"2":["Nc3","g3"]}]],"pre":[],"lines":["c4 e5 Nc3 Nc6 e3","c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2","c4 e5 Nc3 Bb4 Nd5","c4 Nf6 Nc3 e6 g3","c4 Nf6 Nc3 e5 g3","c4 Nf6 Nc3 c6 e4","c4 Nf6 Nc3 g6 Nf3 Bg7 d4","c4 Nf6 Nc3 d5 cxd5 Nxd5 e4","c4 c5 Nc3 Nf6 g3","c4 c5 Nc3 Nc6 g3","c4 e6 Nc3 Nf6 Nf3","c4 g6 Nc3 Bg7 g3","c4 c6 Nc3"],"main":["c4","Nf6","Nc3","g6","Nf3","Bg7","d4"]},{"id":"b_sic","side":1,"name":"Sicilian Najdorf, King's Indian","short":"Sicilian / KID","weight":3,"rules":[["e4",{"1":["c5"],"3":["d6"],"5":["cxd4"],"7":["Nf6"],"9":["a6"]}],["*",{"1":["Nf6"],"3":["g6"],"5":["Bg7"],"7":["d6","O-O"]}]],"pre":[],"lines":["e4 c5 Ne2 d6","e4 c5 Nf3 d6 Bb5 Bd7 Bxd7 Qxd7 O-O a6","e4 c5 Nf3 d6 c3 Nf6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 f3 a6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Nbd7","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Qf3 g6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bc4 e6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 a4 e5 Nf3 Be7","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6","e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7","e4 c5 Nf3 d6 Nc3 Nf6","e4 c5 Nc3 d6 f4 Nf6","e4 c5 Nc3 d6 g3 Nf6 Bg2 g6 d3 a6","e4 c5 d4 d6","e4 c5 b4 d6","e4 c5 a3 d6","e4 c5 c3 d6 d4 cxd4 cxd4 Nf6","e4 c5 Bc4 d6","e4 c5 f4 d6","e4 c5 b3 d6","e4 c5 c4 d6","d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5","d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 c6","d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 h3 O-O","d4 Nf6 c4 g6 Nc3 Bg7 Bg5 d6","d4 Nf6 c4 g6 g3 Bg7 Bg2 d6","d4 Nf6 c4 g6 Nf3 Bg7 g3 d6","d4 Nf6 Bf4 g6 Nc3 Bg7","d4 Nf6 Bf4 g6 Nf3 Bg7 e3 d6","d4 Nf6 Bf4 g6 e3 Bg7","d4 Nf6 Nc3 g6 e4 Bg7","d4 Nf6 Nf3 g6 Nbd2 Bg7 e4 d6","d4 Nf6 Nf3 g6 c4 Bg7 Nc3 d6","d4 Nf6 Nf3 g6 g3 Bg7 Bg2 d6","d4 Nf6 Nf3 g6 Bf4 Bg7 e3 d6","d4 Nf6 Nf3 g6 Bg5 Bg7","d4 Nf6 Bg5 g6","d4 Nf6 e3 g6","d4 Nf6 g3 g6","c4 Nf6 Nc3 g6 Nf3 Bg7","c4 Nf6 Nc3 g6 g3 Bg7 Bg2 d6","c4 Nf6 d4 g6 Nf3 Bg7","c4 Nf6 d4 g6 Nc3 Bg7","c4 Nf6 Nf3 g6 g3 Bg7 Bg2 d6","c4 Nf6 g3 g6 Bg2 Bg7 Nc3 d6","d3 Nf6","Nf3 Nf6 d4 g6","Nf3 Nf6 g3 g6 Bg2 Bg7 O-O d6","Nf3 Nf6 b3 g6","Nf3 Nf6 c4 g6","g3 Nf6 c4 g6 Bg2 Bg7 Nc3 d6","g3 Nf6 Bg2 g6","f4 Nf6","e3 Nf6","Nc3 Nf6","b3 Nf6"],"main":["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6","Be3","e5","Nb3","Be6"],"mains":{"e4":["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6","Be3","e5"],"d4":["d4","Nf6","c4","g6","Nc3","Bg7","e4","d6","Nf3","O-O","Be2","e5"]}},{"id":"b_ck","side":1,"name":"Caro-Kann, Queen's Gambit Declined","short":"Caro-Kann / QGD","weight":2,"rules":[["e4",{"1":["c6"],"3":["d5"]}],["d4",{"1":["d5"],"3":["e6"],"5":["Nf6"]}],["*",{"1":["Nf6"],"3":["e6"],"5":["d5"]}]],"pre":[],"lines":["e4 c6 Nc3 d5 d4 dxe4 Nxe4 Nf6","e4 c6 Nc3 d5","e4 c6 Nc3 d5 exd5 cxd5 d4 Nf6","e4 c6 d4 d5 e5 Bf5 Bd3 Bxd3 Qxd3 e6 Ne2 Qa5","e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 c3 Nc6","e4 c6 d4 d5 e5 Bf5 h4 h5 Bg5 Qb6 Bd3 Bxd3","e4 c6 d4 d5 e5 Bf5 h4 h5 Bd3 Bxd3 Qxd3 e6","e4 c6 d4 d5 e5 Bf5 g4 Bg6 h4 h5","e4 c6 d4 d5 Nd2 dxe4 Nxe4 Nf6 Nxf6 exf6","e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng3 h5","e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Nxf6 exf6 c3 Bd6 Bd3 O-O Ne2 Re8","e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6","e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nc3 g6","e4 c6 d4 d5 exd5 cxd5 c4 Nf6 Nf3 Nc6","e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7 Nd2 e6 Ngf3 Bxf3","e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 h3 g6 Nf3 Bg7","e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3 Bg4","e4 c6 Nf3 d5 d3 Bg4 h3 Bxf3","e4 c6 Nf3 d5 exd5 cxd5 d4 Nc6","e4 c6 Nf3 d5 Nc3 Bg4","e4 c6 c4 d5 cxd5 cxd5 exd5 Nf6 Nc3 Nxd5","e4 c6 Ne2 d5 e5 c5","d4 d5 Bf4 e6 e3 Nf6 Nf3 Nbd7","d4 d5 Nf3 e6 c4 Nf6","d4 d5 c4 e6 Nc3 Nf6 e3 dxc4","d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6","d4 d5 c4 e6 Nc3 Nf6 Nf3 Be7","d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O","d4 d5 c4 e6 cxd5 Nf6","d4 d5 c4 e6 Nf3 Nf6 g3 dxc4","d4 d5 c4 e6 Nf3 Nf6 Nc3 b6","d4 d5 c3 e6","d4 d5 e4 e6","d4 d5 Nc3 e6","d4 d5 Bg5 e6","d4 d5 e3 e6","c4 Nf6 Nc3 e6","c4 Nf6 d4 e6","c4 Nf6 Nf3 e6","c4 Nf6 g3 e6 Bg2 d5","d3 Nf6","Nf3 Nf6 d4 e6","Nf3 Nf6 g3 e6","Nf3 Nf6 b3 e6","Nf3 Nf6 c4 e6","g3 Nf6 c4 e6","g3 Nf6 Bg2 e6","f4 Nf6","e3 Nf6","Nc3 Nf6","b3 Nf6"],"main":["e4","c6","d4","d5","e5","Bf5","h4","h5","Bg5","Qb6","Bd3","Bxd3"],"mains":{"e4":["e4","c6","d4","d5","e5","Bf5","h4","h5","Bg5","Qb6","Bd3","Bxd3"],"d4":["d4","d5","c4","e6","Nc3","Nf6","cxd5","exd5","Bg5","c6"]}},{"id":"b_e5","side":1,"name":"1...e5 Open Games, Nimzo-Indian","short":"1...e5 / Nimzo","weight":2,"rules":[["e4",{"1":["e5"],"3":["Nc6"]}],["*",{"1":["Nf6"],"3":["e6"],"5":["Bb4","b6","d5"]}]],"pre":[],"lines":["e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4 Ba6 b3 g6","e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6 Bd3 d5","e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4 Nxd4 Bc5","e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Nxe4","e4 e5 Nf3 Nc6 d4 exd4 c3 Qe7","e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 c3 d6","e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6","e4 e5 Nf3 Nc6 Bc4 Nf6 d4 exd4","e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5 c6 dxc6 bxc6 Bd3 Nd5","e4 e5 Nf3 Nc6 Bc4 Nf6 O-O Bc5","e4 e5 Nf3 Nc6 Nc3 Nf6 g3 Bc5","e4 e5 Nf3 Nc6 Nc3 Nf6","e4 e5 Nf3 Nc6 c3 Nf6 d4 exd4","e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 d3 b5 Bb3 Bc5 c3 d6 h3 h6","e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 Qe2 Bc5","e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5","e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6","e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 Nc3 f6 d4 exd4","e4 e5 Nc3 Nc6 Nf3 Nf6 Bc4 Nxe4","e4 e5 Nc3 Nc6 Bc4 Nf6","e4 e5 Bc4 Nc6","e4 e5 d4 Nc6","e4 e5 f4 Nc6","e4 e5 c3 Nc6","d4 Nf6 c4 e6 Nf3 Bb4","d4 Nf6 c4 e6 Nc3 Bb4 e3 c5 Bd3 cxd4","d4 Nf6 c4 e6 Nc3 Bb4 Bd2 O-O e3 d5","d4 Nf6 c4 e6 Nc3 Bb4","d4 Nf6 c4 e6 g3 Bb4","d4 Nf6 Bf4 e6 e3 Bb4","d4 Nf6 Nc3 e6","d4 Nf6 Nf3 e6 e3 Bb4","d4 Nf6 Nf3 e6 g3 Bb4","d4 Nf6 Nf3 e6 c4 Bb4","d4 Nf6 Nf3 e6 Bg5 Bb4","d4 Nf6 Nf3 e6 Bf4 Bb4","d4 Nf6 Bg5 e6 Nd2 Bb4","d4 Nf6 e3 e6","d4 Nf6 g3 e6","c4 Nf6 Nc3 e6","c4 Nf6 d4 e6","c4 Nf6 Nf3 e6","c4 Nf6 g3 e6 Bg2 Bb4","d3 Nf6","Nf3 Nf6 d4 e6","Nf3 Nf6 g3 e6","Nf3 Nf6 b3 e6","Nf3 Nf6 c4 e6","g3 Nf6 c4 e6","g3 Nf6 Bg2 e6","f4 Nf6","e3 Nf6","Nc3 Nf6","b3 Nf6"],"main":["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","O-O","d6"],"mains":{"e4":["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","O-O","d6"],"d4":["d4","Nf6","c4","e6","Nc3","Bb4","Bd2","O-O","e3","d5"]}}];
+function opMove(sanHist,id){
+  const o=OPS.find(x=>x.id===id);if(!o)return null;
+  const p=sanHist.length;if((p&1)!==o.side)return null;
+  const h=sanHist.map(x=>x.replace(/[+#]/g,''));
+  let want=null;const key=h.join(' ');
+  for(const [k,v] of o.pre)if(k.join(' ')===key){want=[v];break;}
+  if(!want)for(const [c,d] of o.rules)if(c==='*'||c===h[0]){want=d[String(p)]||[];break;}
+  for(const w of (want||[]))if(fromSan(w))return w;
+  for(const L of o.lines){const a=L.split(' ');if(a.length<=p)continue;let ok=true;for(let i=0;i<p;i++)if(a[i]!==h[i]){ok=false;break;}if(ok&&fromSan(a[p]))return a[p];}
+  return null;
+}
+function repMove(sanHist){
+  const me=sanHist.length&1,h=sanHist.map(x=>x.replace(/[+#]/g,''));
+  const opts={};
+  for(const L of REP[me]){const a=L.split(' ');if(a.length<=h.length)continue;let ok=true;for(let i=0;i<h.length;i++)if(a[i].replace(/[+#]/g,'')!==h[i]){ok=false;break;}if(ok)opts[a[h.length]]=(opts[a[h.length]]||0)+1;}
+  const k=Object.keys(opts);if(!k.length)return null;
+  let best=k[0];for(const x of k)if(opts[x]>opts[best])best=x;return best;
+}
+function bookMove(sanHist,rng){
+  let n=trie;
+  for(const s of sanHist){const k=s.replace(/[+#]/g,'');const key=Object.keys(n.c).find(x=>x.replace(/[+#]/g,'')===k);if(!key)return null;n=n.c[key];}
+  const keys=Object.keys(n.c);if(!keys.length)return null;
+  const pw=TUNE.bookPow||1;let tot=0;for(const k of keys)tot+=Math.pow(n.c[k].w,pw);
+  let r=rng()*tot;for(const k of keys){r-=Math.pow(n.c[k].w,pw);if(r<=0)return k;}
+  return keys[keys.length-1];
+}
+
+// ---------- human-like move choice ----------
+function botMove(sanHist,opt){
+  const rng=opt.rng||Math.random;
+  const lm=legalMoves();
+  if(!lm.length)return null;
+  const plyNo=sanHist.length+(opt.ply0||0);
+  // opening book, with a small chance to leave it early for variety
+  if(opt.op&&!opt.noBook){const om=opMove(sanHist,opt.op);if(om){const m=fromSan(om);if(m)return{move:m,score:0,depth:0,book:true,kind:'book',prep:true};}}
+  if(TUNE.rep&&!opt.op&&!opt.noBook){const rm=repMove(sanHist);if(rm){const m=fromSan(rm);if(m)return{move:m,score:0,depth:0,book:true,kind:'book'};}}
+  if(!opt.noBook&&!(plyNo>=8&&rng()<(TUNE.rep?0.05:0.12))){
+    const b=bookMove(sanHist,rng);
+    if(b){const m=fromSan(b);if(m)return{move:m,score:0,depth:0,book:true,kind:'book'};}
+  }
+  if(lm.length===1)return{move:lm[0],score:0,depth:0,kind:'forced'};
+  let phase=0;for(const s of SQS){const p=board[s];if(p)phase+=PHW[p&7];}
+  const time=(opt.time||1500)*(TUNE.timeMul||1);
+  // a human's calculation horizon varies from move to move
+  const md=opt.maxDepth||((phase>=10?6:8)+(TUNE.depthAdd||0)+Math.floor(rng()*4));
+  contempt=plyNo<60?(TUNE.cont||20):10;
+  const res=think(time,md);
+  const D=res.depth,best0=res.score;
+  if(best0>MATE-300)return{move:res.move,score:best0,depth:D,kind:'mate'};
+  // error modes, with rates measured from 2250-2400 rapid games
+  const ph=plyNo<=20?0:plyNo<=60?1:2;
+  const pB=(opt.pB??TUNE.pB)*TUNE.bPh[ph],pM=(opt.pM??TUNE.pM)*TUNE.mPh[ph],pI=(opt.pI??TUNE.pI)*TUNE.iPh[ph];
+  let mode='normal';const u=rng();
+  if(u<pB)mode='blunder';else if(u<pB+pM)mode='mistake';else if(u<pB+pM+pI)mode='inaccuracy';
+  const floor=mode==='normal'?best0-450:-INF+1;
+  const list=scoreRoot(Math.max(1,D-1),floor,Math.max(400,time*0.8));
+  if(!list.some(e=>e.m===res.move))list.push({m:res.move,s:best0});
+  let best=-INF;for(const e of list)if(e.s>best)best=e.s;
+  for(const e of list)if(e.m===res.move&&e.s<best)e.s=best;
+  const wb=wpf(best);
+  for(const e of list)e.d=wb-wpf(e.s);
+  const lastTo=opt.lastTo??-1;
+  if(mode!=='normal'){
+    const lo=mode==='mistake'?TUNE.mBand[0]:mode==='inaccuracy'?TUNE.iBand[0]:30,hi=mode==='mistake'?TUNE.mBand[1]:mode==='inaccuracy'?TUNE.iBand[1]:75;
+    const bad=list.filter(e=>e.d>=lo&&e.d<hi&&e.s>-MATE+300);
+    if(bad.length){
+      // only errors that look fine at a glance: a shallow look must rate them close to the best
+      stopT=now()+600;stopped=false;
+      const sh=new Map();let shBest=-INF;
+      for(const m of lm){make(m);const v=-qs(-INF,INF,1);unmake();sh.set(m,v);if(v>shBest)shBest=v;}
+      const base=Math.min(shBest,evaluate());const fine=bad.filter(e=>sh.get(e.m)>=base-TUNE.glance);
+      if(fine.length){
+        let tot=0;for(const e of fine){e.w=prior(e.m,lastTo,phase,plyNo)*Math.exp((sh.get(e.m)-shBest)/40);tot+=e.w;}
+        let r=rng()*tot,pick=fine[0];for(const e of fine){r-=e.w;if(r<=0){pick=e;break;}}
+        return{move:pick.m,score:best0,loss:pick.d,depth:D,kind:mode};
+      }
+    }
+  }
+  if(opt.dump||TUNE.W){
+    stopT=now()+1500;stopped=false;let bq=-INF,b2=-INF;
+    for(const e of list){make(e.m);e.q=-qs(-INF,INF,1);e.s2=-search(1,-INF,INF,1,false);unmake();if(e.q>bq)bq=e.q;if(e.s2>b2)b2=e.s2;}
+    for(const e of list){e.dq=wpf(bq)-wpf(e.q);e.d2=wpf(b2)-wpf(e.s2);}
+  }
+  if(opt.dump){return{dump:list.filter(e=>e.s>-MATE+300).map(e=>({u:uci(e.m),f:feat(e,best,lastTo,phase,plyNo)})),move:res.move,kind:'dump'};}
+  const cands=list.filter(e=>e.d<(TUNE.W?TUNE.nCut:20)&&e.s>-MATE+300);
+  if(!cands.length)return{move:res.move,score:best0,depth:D,kind:'search'};
+  const Tw=plyNo<=20?TUNE.TwOpen:TUNE.Tw;
+  let tot=0;
+  for(const e of cands){e.w=TUNE.W?likeW(e,best,lastTo,phase,plyNo)*(plyNo<=20?Math.exp(-e.d*TUNE.openExtra):1):Math.exp(-e.d/Tw-(best-e.s)/400)*prior(e.m,lastTo,phase,plyNo);tot+=e.w;}
+  let r=rng()*tot,pick=cands[0];
+  for(const e of cands){r-=e.w;if(r<=0){pick=e;break;}}
+  return{move:pick.m,score:best0,loss:pick.d,depth:D,kind:'human',cands:cands.length};
+}
+const TUNE={cont:35,rep:1,bookPow:2.5,timeMul:1.8,depthAdd:2,pB:0.012,pM:0.085,pI:0.07,bPh:[0.03,0.25,0.05],mPh:[0.15,0.45,1.2],iPh:[0.2,0.65,2.0],glance:100,Tw:1.0,TwOpen:0.7,W:[0.21, 0.152, -0.252, -1.022, -0.204, -0.246, -0.362, 0.265, 0.241, 0.451, 0.466, 0.028, 0.228, -0.126, -0.135, -0.126, 0.039, 0.168, -0.222, 0.149, -0.056, -0.024, 0.215, -0.208, 0.036, 0.16, 0.074, -0.082, 0.17],openExtra:0.43,sharp:3.3,sharpOpen:5,aggr:0.15,chkK:-4.5,nCut:10,iBand:[8,18],mBand:[16,30]};
+
+const FEAT_NAMES=['newAtt','aheadCap','rookPawn','dq','d2','d','dcp','cap','recap','check','castle','promo','pN','pB','pR','pQ','pK','fwd','back','dist','kpush','edgeN','develop','kmove','gain','fromAtt','toAtt','qEarly','pawnCenter'];
+function feat(e,best,lastTo,phase,plyNo){
+  const m=e.m,from=m&127,to=(m>>7)&127,fl=m>>17,pc=board[from],t=pc&7,c=pc>>3,v=board[to]&7;
+  const them=c^1;
+  const fr=c?7-(from>>4):(from>>4),tr=c?7-(to>>4):(to>>4);
+  const dist=Math.max(Math.abs((to>>4)-(from>>4)),Math.abs((to&7)-(from&7)));
+  const kf=kingSq[c]&7;
+  const fromAtt=attacked(from,them)?1:0,toAtt=attacked(to,them)?1:0;
+  const cntAtt=()=>{let n=0;for(const q of SQS){const p=board[q];if(p&&(p>>3)===them&&(p&7)!==P&&(p&7)!==K&&attacked(q,c))n++;}return n;};
+  const att0=cntAtt();let att1=att0;
+  let chk=0;if(make(m)){chk=inCheck()?1:0;att1=cntAtt();unmake();}
+  return[Math.max(-2,Math.min(2,att1-att0)),(fl&1)?Math.max(0,Math.min(3,best/150)):0,(t===P&&((to&7)===0||(to&7)===7)&&!(fl&1))?1:0,Math.min(40,e.dq||0)/10,Math.min(40,e.d2||0)/10,e.d,Math.min(5,(best-e.s)/100),(fl&1)?1:0,(to===lastTo&&(fl&1))?1:0,chk,(fl&4)?1:0,((m>>14)&7)?1:0,
+    t===N?1:0,t===B?1:0,t===R?1:0,t===Q?1:0,(t===K&&!(fl&4))?1:0,
+    tr>fr?1:0,tr<fr?1:0,dist/7,(t===P&&phase>=12&&Math.abs((to&7)-kf)<=1&&(kf<=2||kf>=5))?1:0,
+    (t===N&&((to&7)===0||(to&7)===7))?1:0,((t===N||t===B)&&fr===0&&plyNo<30)?1:0,(t===K&&!(fl&4)&&phase>=10)?1:0,
+    v?Math.max(0,(OV[v]-OV[t])/100):0,fromAtt,toAtt,(t===Q&&plyNo<16)?1:0,(t===P&&((to&7)===3||(to&7)===4)&&plyNo<20)?1:0];
+}
+function likeW(e,best,lastTo,phase,plyNo){
+  const f=feat(e,best,lastTo,phase,plyNo);let z=0;
+  for(let i=0;i<f.length;i++)z+=TUNE.W[i]*f[i];
+  z*=(plyNo<=20&&TUNE.sharpOpen)?TUNE.sharpOpen:TUNE.sharp;
+  if(TUNE.aggr){const to=(e.m>>7)&127,ek=kingSq[side^1];const near=Math.max(Math.abs((to>>4)-(ek>>4)),Math.abs((to&7)-(ek&7)))<=2?1:0;z+=TUNE.aggr*((TUNE.chkK??1)*f[9]+f[17]+1.5*near);}
+  return Math.exp(Math.max(-30,Math.min(30,z)));
+}
+function wpf(cp){cp=Math.max(-1000,Math.min(1000,cp));return 50+50*(2/(1+Math.exp(-0.00368208*cp))-1);}
+function prior(m,lastTo,phase,plyNo){
+  const from=m&127,to=(m>>7)&127,fl=m>>17,pc=board[from],t=pc&7,c=pc>>3;
+  let w=1;
+  if(fl&4)w*=1.6;
+  if(to===lastTo&&(fl&1))w*=1.7;
+  if(t===Q&&plyNo<16)w*=0.6;
+  if(t===K&&!(fl&4)&&phase>=10)w*=0.5;
+  if(t===P&&phase>=12){
+    const f=to&7,kf=kingSq[c]&7;
+    if(Math.abs(f-kf)<=1&&(kf<=2||kf>=5))w*=0.75;
+  }
+  if(t===N&&((to&7)===0||(to&7)===7))w*=0.8;
+  const rr=c?7-(from>>4):(from>>4);
+  if((t===N||t===B)&&rr===0&&plyNo<30)w*=1.25;
+  return w;
+}
+
+// ---------- api ----------
+X.loadFen=loadFen;X.START=START;X.reset=()=>loadFen(START);
+X.legalMoves=legalMoves;X.make=make;X.unmake=unmake;X.san=san;X.uci=uci;X.fromUci=fromUci;X.fromSan=fromSan;X.OPS=OPS;X.castle=()=>castle;X.attacked=(q,by)=>attacked(q,by);
+X.inCheck=inCheck;X.piece=s=>board[s];X.side=()=>side;X.half=()=>half;X.repCount=repCount;X.insufficient=insufficient;
+X.evaluate=evaluate;X.think=think;X.botMove=botMove;X.sqName=sqName;X.bookLines=bookLines;X.gen=gen;
+X.perft=function perft(d){if(d===0)return 1;const a=new Int32Array(256);const n=gen(a,false);let c=0;for(let i=0;i<n;i++){if(make(a[i])){c+=perft(d-1);unmake();}}return c;};
+X.hash=()=>[hlo,hhi];X.TUNE=TUNE;X.kingSq=c=>kingSq[c];
+}
+
+
+function workerMain(){
+  const C={};chessCore(C);
+  onmessage=function(e){
+    const d=e.data;if(d.fen)C.loadFen(d.fen);else C.reset();
+    for(const u of d.moves)C.make(C.fromUci(u));
+    const r=C.botMove(d.sans,{time:d.time,lastTo:d.lastTo,op:d.op,noBook:d.noBook,ply0:d.ply0});
+    postMessage({token:d.token,uci:r?C.uci(r.move):null,score:r?r.score:0,kind:r?r.kind:'',prep:!!(r&&r.prep)});
+  };
+}
+{
+const C={};chessCore(C);C.reset();
+const $=id=>document.getElementById(id);
+const boardEl=$('board');
+const GLY={1:'♟',2:'♞',3:'♝',4:'♜',5:'♛',6:'♚'};
+const VS='︎';
+const S={bot:'b',moves:[],sans:[],over:null,flip:false,sel:-1,thinking:false,token:0,last:null,bad:0,sound:true,op:null,fen:null,ply0:0,prepOut:-1,editing:false,E:null,eNext:'you'};
+let store=null;try{store=window.localStorage;}catch(e){}
+function save(){try{store&&store.setItem('chess2400',JSON.stringify({bot:S.bot,moves:S.moves,flip:S.flip,sound:S.sound,over:S.over,op:S.op,fen:S.fen,ply0:S.ply0,prepOut:S.prepOut}));}catch(e){}}
+
+// ---- worker ----
+let worker=null;
+try{
+  const src=chessCore.toString()+'\n('+workerMain.toString()+')();';
+  worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  worker.onmessage=e=>onBot(e.data);
+  worker.onerror=()=>{worker=null;if(S.thinking){S.thinking=false;askBot();}};
+}catch(e){worker=null;}
+let B2=null;
+
+// ---- sound ----
+let ac=null;
+function audio(){if(!S.sound)return null;try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();}catch(e){ac=null;}return ac;}
+function thock(t,vol,freq){
+  const a=ac;const len=0.09;
+  const buf=a.createBuffer(1,Math.floor(a.sampleRate*len),a.sampleRate);const ch=buf.getChannelData(0);
+  for(let i=0;i<ch.length;i++)ch[i]=(Math.random()*2-1)*Math.pow(1-i/ch.length,4);
+  const src=a.createBufferSource();src.buffer=buf;
+  const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=1.2;
+  const g=a.createGain();g.gain.value=vol;
+  src.connect(f);f.connect(g);g.connect(a.destination);src.start(t);
+  const o=a.createOscillator(),og=a.createGain();o.frequency.setValueAtTime(freq/6,t);o.frequency.exponentialRampToValueAtTime(freq/12,t+0.08);
+  og.gain.setValueAtTime(vol*0.5,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.09);o.connect(og);og.connect(a.destination);o.start(t);o.stop(t+0.1);
+}
+function ping(t,f,vol,dur){const a=ac;const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+0.02);}
+function sfx(kind){
+  const a=S.sound&&ac;if(!a||a.state!=='running')return;const t=a.currentTime+0.01;
+  try{
+    if(kind==='cap'){thock(t,0.9,1400);thock(t+0.05,0.6,900);}
+    else if(kind==='castle'){thock(t,0.7,1100);thock(t+0.09,0.6,1100);}
+    else if(kind==='check'){thock(t,0.7,1200);ping(t+0.02,880,0.12,0.25);}
+    else if(kind==='end'){[523,659,784].forEach((f,i)=>ping(t+i*0.09,f,0.1,0.6));}
+    else thock(t,0.75,1200);
+  }catch(e){}
+}
+
+// ---- board building ----
+const cells=[];
+for(let i=0;i<64;i++){const d=document.createElement('div');d.className='sq';boardEl.appendChild(d);cells.push(d);}
+const userColor=()=>S.bot==='w'?1:0;
+const bottomColor=()=>S.flip?userColor()^1:userColor();
+function sqAt(i){const row=Math.floor(i/8),col=i%8;return bottomColor()===0?(7-row)*16+col:row*16+(7-col);}
+function idxOf(sq){for(let i=0;i<64;i++)if(sqAt(i)===sq)return i;return -1;}
+function fromPoint(x,y){const r=boardEl.getBoundingClientRect();const c=Math.floor((x-r.left)/r.width*8),w=Math.floor((y-r.top)/r.height*8);if(c<0||c>7||w<0||w>7)return -1;return sqAt(w*8+c);}
+function pieceSpan(p){const s=document.createElement('span');s.className='pc '+((p>>3)?'b':'w');s.textContent=GLY[p&7]+VS;return s;}
+let legal=[];
+function render(anim){
+  const ed=S.editing;
+  legal=(S.over||S.thinking||ed)?[]:C.legalMoves();
+  const chk=(!ed&&C.inCheck())?C.kingSq(C.side()):-1;
+  boardEl.classList.toggle('editing',ed);
+  const targets=new Map();
+  if(S.sel>=0)for(const m of legal)if((m&127)===S.sel)targets.set((m>>7)&127,C.piece((m>>7)&127)||(m>>17)&2);
+  for(let i=0;i<64;i++){
+    const sq=sqAt(i),d=cells[i];const r=sq>>4,f=sq&7;
+    let cls='sq '+(((r+f)&1)?'l':'d');
+    if(!ed&&S.last&&(S.last[0]===sq||S.last[1]===sq))cls+=' last';
+    if(S.sel===sq)cls+=' sel';
+    if(chk===sq)cls+=' chk';
+    if(targets.has(sq))cls+=targets.get(sq)?' cap':' dot';
+    d.className=cls;d.dataset.sq=sq;d.textContent='';
+    const row=Math.floor(i/8),col=i%8;
+    if(col===0){const c=document.createElement('span');c.className='co r';c.textContent=r+1;d.appendChild(c);}
+    if(row===7){const c=document.createElement('span');c.className='co f';c.textContent='abcdefgh'[f];d.appendChild(c);}
+    const p=ed?S.E[sq]:C.piece(sq);if(p)d.appendChild(pieceSpan(p));
+  }
+  if(anim){
+    const a=cells[idxOf(anim[0])],b=cells[idxOf(anim[1])];const pc=b.querySelector('.pc');
+    if(pc&&a){const ra=a.getBoundingClientRect(),rb=b.getBoundingClientRect();pc.style.transform=`translate(${ra.left-rb.left}px,${ra.top-rb.top}px)`;pc.style.zIndex=10;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{pc.classList.add('anim');pc.style.transform='';}));}
+  }
+  renderSide();
+}
+function renderSide(){
+  const uc=userColor();
+  $('botW').setAttribute('aria-pressed',S.bot==='w');$('botB').setAttribute('aria-pressed',S.bot==='b');
+  const topIsBot=bottomColor()===uc;
+  const botName='Bot',botSub='plays '+(S.bot==='w'?'White':'Black')+', like a 2300 to 2400 human';
+  const youSub='you play '+(uc?'Black':'White');
+  $('topname').textContent=topIsBot?botName:'You';$('topsub').textContent=topIsBot?botSub:youSub;
+  $('botname').textContent=topIsBot?'You':botName;$('botsub').textContent=topIsBot?youSub:botSub;
+  const topC=bottomColor()^1;
+  $('topav').textContent=(topC?'♚':'♔')+VS;$('botav').textContent=(topC?'♔':'♚')+VS;
+  $('dots').classList.toggle('on',S.thinking);
+  if(!topIsBot){$('botbar').appendChild($('dots'));}else{$('topbar').insertBefore($('dots'),$('topcaps'));}
+  // captured material
+  const cnt=[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]];
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=C.piece(r*16+f);if(p)cnt[p>>3][p&7]++;}
+  const start=[0,8,2,2,2,1,1],val=[0,1,3,3,5,9,0];
+  const capsOf=c=>{let s='',m=0;for(const t of [5,4,3,2,1]){const k=Math.max(0,start[t]-cnt[c^1][t]);s+=GLY[t].repeat(k);}return s;};
+  const mat=c=>cnt[c].reduce((a,n,t)=>a+n*val[t],0);
+  const diff=mat(0)-mat(1);
+  const setCaps=(el,c)=>{el.textContent=capsOf(c);const lead=c===0?diff:-diff;if(lead>0){const b=document.createElement('b');b.textContent='+'+lead;el.appendChild(b);}};
+  setCaps($('topcaps'),topC);setCaps($('botcaps'),topC^1);
+  // moves
+  const ol=$('moves');ol.textContent='';
+  const off=S.ply0&1,base=S.ply0>>1;
+  const rows=Math.max(10,Math.ceil((S.sans.length+off)/2)+1);
+  for(let k=0;k<rows;k++){
+    const i=k*2-off;const li=document.createElement('li');
+    const n=document.createElement('span');n.className='n';n.textContent=base+k+1;
+    const a=document.createElement('span');a.textContent=i<0?'…':(S.sans[i]||'');
+    const b=document.createElement('span');b.textContent=S.sans[i+1]||'';
+    if(i>=0&&i===S.sans.length-1)a.className='cur';if(i+1===S.sans.length-1)b.className='cur';
+    li.append(n,a,b);ol.appendChild(li);
+  }
+  $('pw').textContent=S.bot==='w'?'Bot':'You';$('pb').textContent=S.bot==='b'?'Bot':'You';
+  $('res').textContent=S.over?S.over.res.replace('1/2-1/2','½–½'):'';
+  ol.scrollTop=ol.scrollHeight;
+  // status
+  let st;
+  if(S.editing)st='Editing the board';
+  else if(S.over)st=S.over.title;
+  else if(S.thinking)st='Bot is thinking…';
+  else st=C.inCheck()?'Your move. You are in check.':'Your move';
+  $('status').textContent=st;
+  $('takeback').disabled=S.editing||!S.moves.length||(S.moves.length===1&&S.bot==='w'&&!S.thinking&&!S.fen);
+  $('resign').disabled=S.editing||!!S.over||!S.moves.length;
+  const eb=$('edit');eb.textContent=S.editing?'Editing the board':'Move pieces freely';eb.classList.toggle('on',S.editing);eb.disabled=S.editing;
+  $('editbar').classList.toggle('on',S.editing);
+  $('nextYou').setAttribute('aria-pressed',S.eNext==='you');$('nextBot').setAttribute('aria-pressed',S.eNext==='bot');
+  renderOp();
+  $('sound').textContent='Sound: '+(S.sound?'on':'off');
+  const ov=$('over');ov.classList.toggle('on',!!S.over&&!S.over.seen&&!S.editing);
+  if(S.over){$('overtitle').textContent=S.over.title;$('overtext').textContent=S.over.text;}
+}
+
+// ---- the bot's prepared opening ----
+function pickOp(){
+  const side=S.bot==='w'?0:1;const L=C.OPS.filter(o=>o.side===side);
+  let t=0;for(const o of L)t+=o.weight;let r=Math.random()*t;
+  for(const o of L){r-=o.weight;if(r<=0)return o.id;}return L[0].id;
+}
+function fmtLine(a){let t='';a.forEach((m,i)=>{if(i%2===0)t+=(i/2+1)+'.'+m+' ';else t+=m+' ';});return t.trim();}
+function renderOp(){
+  const o=C.OPS.find(x=>x.id===S.op);
+  if(!o){$('opname').textContent='';$('opline').textContent='';$('opstate').textContent='';return;}
+  let name=o.name,line=o.side?o.mains.e4:o.main;
+  if(o.side===1){
+    const parts=o.name.split(', ');const f=S.fen?null:(S.sans[0]||'').replace(/[+#]/g,'');
+    if(f==='e4'){name=parts[0];line=o.mains.e4;}
+    else if(f==='d4'){name=parts[1];line=o.mains.d4;}
+    else if(f){name=parts[1];line=null;}
+    else name='Against 1.e4: '+parts[0]+'. Against 1.d4 and the rest: '+parts[1]+'.';
+  }
+  $('opname').textContent=name;$('opline').textContent=line?'Main line: '+fmtLine(line):'';
+  let st;
+  if(S.fen)st='You edited the board, so the bot is playing on its own now.';
+  else if(S.prepOut>=0)st='The bot left its prepared moves at move '+((S.prepOut>>1)+1)+'.';
+  else if(!S.sans.length)st='Picked before the first move. You can steer away from it.';
+  else st='The bot is still playing its prepared moves.';
+  $('opstate').textContent=st;
+}
+
+// ---- free editing ----
+function enterEdit(){
+  audio();
+  const wasThinking=S.thinking;
+  S.token++;S.thinking=false;pending=null;S.sel=-1;
+  S.E=new Array(128).fill(0);for(let r=0;r<8;r++)for(let f=0;f<8;f++){const q=r*16+f;S.E[q]=C.piece(q);}
+  S.eNext=(wasThinking||C.side()!==userColor())?'bot':'you';
+  S.editing=true;$('editmsg').textContent='';$('promo').classList.remove('on');
+  render();
+}
+function cancelEdit(){S.editing=false;S.E=null;S.sel=-1;render();if(!S.over&&C.side()!==userColor())askBot();}
+function finishEdit(){
+  const E=S.E;const kings=[0,0];const msg=t=>{$('editmsg').textContent=t;};
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=E[r*16+f];if(!p)continue;if((p&7)===6)kings[p>>3]++;if((p&7)===1&&(r===0||r===7))return msg('Pawns cannot stand on the first or last row.');}
+  if(kings[0]!==1||kings[1]!==1)return msg('Each side needs exactly one king.');
+  const stm=S.eNext==='you'?userColor():userColor()^1;
+  let rows=[];for(let r=7;r>=0;r--){let t='',e=0;for(let f=0;f<8;f++){const p=E[r*16+f];if(!p){e++;continue;}if(e){t+=e;e=0;}const ch=' pnbrqk'[p&7];t+=(p>>3)?ch:ch.toUpperCase();}if(e)t+=e;rows.push(t);}
+  const oc=C.castle();let cs='';
+  const at=(q,p)=>E[q]===p;
+  if((oc&1)&&at(4,6)&&at(7,4))cs+='K';if((oc&2)&&at(4,6)&&at(0,4))cs+='Q';
+  if((oc&4)&&at(116,14)&&at(119,12))cs+='k';if((oc&8)&&at(116,14)&&at(112,12))cs+='q';
+  const prevPly=S.ply0+S.sans.length;const full=Math.max(1,(prevPly>>1)+1);
+  const fen=rows.join('/')+' '+(stm?'b':'w')+' '+(cs||'-')+' - 0 '+full;
+  const keep=C.castle();
+  C.loadFen(fen);
+  // the side that just moved cannot be left in check
+  if(C.attacked(C.kingSq(stm^1),stm)){
+    // restore the old game
+    if(S.fen)C.loadFen(S.fen);else C.reset();for(const u of S.moves)C.make(C.fromUci(u));
+    return msg('The side that is not moving next is in check. Move a piece or pick who moves next.');
+  }
+  S.fen=fen;S.ply0=(full-1)*2+stm;S.moves=[];S.sans=[];S.last=null;S.bad=0;S.sel=-1;
+  S.editing=false;S.E=null;S.over=checkOver();if(S.over)S.over.seen=false;
+  render();save();
+  if(!S.over&&C.side()!==userColor())askBot();
+}
+
+// ---- game flow ----
+function checkOver(){
+  const lm=C.legalMoves();
+  const moverIsUser=C.side()!==userColor();
+  if(!lm.length){
+    if(C.inCheck())return moverIsUser?{title:'Checkmate. You win!',text:'You beat the bot. Nice game.',res:C.side()?'1-0':'0-1'}:{title:'Checkmate. The bot wins.',text:'Want a rematch?',res:C.side()?'1-0':'0-1'};
+    return{title:'Stalemate. It is a draw.',text:'No legal moves, but no check.',res:'1/2-1/2'};
+  }
+  if(C.repCount()>=2)return{title:'Draw by repetition.',text:'The same position came up three times.',res:'1/2-1/2'};
+  if(C.half()>=100)return{title:'Draw by the 50-move rule.',text:'Fifty moves each without a capture or pawn move.',res:'1/2-1/2'};
+  if(C.insufficient())return{title:'Draw. Not enough material to mate.',text:'Neither side can checkmate.',res:'1/2-1/2'};
+  return null;
+}
+function play(m,byBot){
+  const lm=C.legalMoves();const san=C.san(m,lm);
+  const from=m&127,to=(m>>7)&127;
+  const capt=C.piece(to)||((m>>17)&2);
+  C.make(m);
+  S.moves.push(C.uci(m));S.sans.push(san);S.last=[from,to];S.sel=-1;
+  S.over=checkOver();
+  if(S.over)sfx(san.includes('#')?'check':capt?'cap':'move');
+  else sfx(san.includes('+')?'check':capt?'cap':((m>>17)&4)?'castle':'move');
+  if(S.over)setTimeout(()=>sfx('end'),250);
+  render(byBot?[from,to]:null);
+  save();
+  if(!S.over&&C.side()!==userColor())askBot();
+}
+function askBot(){
+  S.thinking=true;const tok=++S.token;renderSide();legal=[];
+  const inBook=S.sans.length<20;
+  const time=650+Math.random()*900;
+  const t0=Date.now();
+  const lastTo=S.last?S.last[1]:-1;
+  const msg={moves:S.moves.slice(),sans:S.sans.slice(),token:tok,time,lastTo,op:S.op,noBook:!!S.fen,ply0:S.ply0,fen:S.fen};
+  // thinking time shaped like real 10-minute games (longest in the middlegame), scaled well down so play stays brisk
+  const ply=S.ply0+S.sans.length,med=ply<20?2.0:ply<60?7.2:2.9;
+  const g=Math.sqrt(-2*Math.log(Math.random()+1e-9))*Math.cos(2*Math.PI*Math.random());
+  const minDelay=Math.min(6000,Math.max(250,1000*TIME_SCALE*med*Math.exp(0.8*g)));
+  pending={tok,t0,minDelay};
+  if(worker){worker.postMessage(msg);}
+  else setTimeout(()=>{
+    if(tok!==S.token)return;
+    if(!B2){B2={};chessCore(B2);}
+    if(msg.fen)B2.loadFen(msg.fen);else B2.reset();for(const u of msg.moves)B2.make(B2.fromUci(u));
+    const r=B2.botMove(msg.sans,{time:Math.min(time,900),lastTo,op:msg.op,noBook:msg.noBook,ply0:msg.ply0});
+    onBot({token:tok,uci:r?B2.uci(r.move):null,score:r?r.score:0,kind:r?r.kind:'',prep:!!(r&&r.prep)});
+  },60);
+}
+let pending=null;const TIME_SCALE=0.2;
+function onBot(d){
+  if(!pending||d.token!==S.token)return;
+  let md=pending.minDelay;
+  if(d.kind==='book')md*=0.5;else if(d.kind==='forced')md=Math.min(md,600);
+  else if(d.uci&&S.last&&C.fromUci(d.uci)&&((C.fromUci(d.uci)>>7)&127)===S.last[1])md*=0.45;
+  const wait=Math.max(0,md-(Date.now()-pending.t0));
+  pending=null;
+  setTimeout(()=>{
+    if(d.token!==S.token)return;
+    S.thinking=false;
+    if(d.kind!=='book'&&d.kind!=='forced'){if(d.score<-700)S.bad++;else S.bad=0;}
+    if(S.bad>=3&&S.ply0+S.moves.length>40){
+      S.over={title:'The bot resigned. You win!',text:'Its position was lost, so it resigned like a human would.',res:userColor()?'0-1':'1-0'};
+      sfx('end');render();save();return;
+    }
+    const m=d.uci?C.fromUci(d.uci):0;
+    if(!m){render();return;}
+    if(!d.prep&&S.prepOut<0&&!S.fen)S.prepOut=S.sans.length;
+    play(m,true);
+  },wait);
+}
+function tryMove(from,to){
+  const ms=legal.filter(m=>(m&127)===from&&((m>>7)&127)===to);
+  if(!ms.length)return false;
+  if(ms.length>1){showPromo(ms);return true;}
+  play(ms[0],false);return true;
+}
+function showPromo(ms){
+  const box=$('promochoices');box.textContent='';
+  for(const t of [5,4,3,2]){
+    const m=ms.find(x=>((x>>14)&7)===t);if(!m)continue;
+    const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',['','','Knight','Bishop','Rook','Queen'][t]);
+    b.appendChild(pieceSpan((userColor()<<3)|t));
+    b.onclick=()=>{$('promo').classList.remove('on');play(m,false);};
+    box.appendChild(b);
+  }
+  $('promo').classList.add('on');box.querySelector('button').focus();
+}
+function newGame(){
+  S.token++;S.thinking=false;pending=null;
+  C.reset();S.moves=[];S.sans=[];S.over=null;S.sel=-1;S.last=null;S.bad=0;
+  S.fen=null;S.ply0=0;S.prepOut=-1;S.editing=false;S.E=null;S.op=pickOp();
+  $('promo').classList.remove('on');
+  render();save();
+  if(C.side()!==userColor())askBot();
+}
+function takeBack(){
+  if(!S.moves.length)return;
+  const wasThinking=S.thinking;
+  S.token++;S.thinking=false;pending=null;S.over=null;S.sel=-1;S.bad=0;
+  const undo=()=>{C.unmake();S.moves.pop();S.sans.pop();};
+  undo();
+  if(!wasThinking)while(S.moves.length&&C.side()!==userColor())undo();
+  if(S.prepOut>=S.sans.length)S.prepOut=-1;
+  if(S.moves.length&&C.side()===userColor()){/* ok */}
+  const n=S.moves.length;
+  if(n){const u=S.moves[n-1];const s=x=>(x.charCodeAt(0)-97)+(x.charCodeAt(1)-49)*16;S.last=[s(u.slice(0,2)),s(u.slice(2,4))];}else S.last=null;
+  render();save();
+  if(C.side()!==userColor())askBot();
+}
+
+// ---- pointer input ----
+let drag=null;
+boardEl.addEventListener('pointerdown',e=>{
+  if(e.button!==0&&e.pointerType==='mouse')return;
+  audio();
+  if(S.editing){
+    const sq=fromPoint(e.clientX,e.clientY);if(sq<0)return;const p=S.E[sq];
+    if(S.sel>=0&&S.sel!==sq){e.preventDefault();S.E[sq]=S.E[S.sel];S.E[S.sel]=0;S.sel=-1;$('editmsg').textContent='';render();return;}
+    if(!p){if(S.sel>=0){S.sel=-1;render();}return;}
+    e.preventDefault();const was=S.sel===sq;S.sel=sq;render();
+    const cell=cells[idxOf(sq)],orig=cell.querySelector('.pc');
+    const g=pieceSpan(p);g.classList.add('ghost');boardEl.appendChild(g);
+    const r=boardEl.getBoundingClientRect();g.style.left=(e.clientX-r.left)+'px';g.style.top=(e.clientY-r.top)+'px';
+    orig&&orig.classList.add('lifted');
+    drag={sq,was,x0:e.clientX,y0:e.clientY,moved:false,g,orig,hov:null,id:e.pointerId,edit:true};
+    try{boardEl.setPointerCapture(e.pointerId);}catch(_){}
+    return;
+  }
+  if(S.over||S.thinking||$('promo').classList.contains('on'))return;
+  const sq=fromPoint(e.clientX,e.clientY);if(sq<0)return;
+  const p=C.piece(sq);
+  if(S.sel>=0&&S.sel!==sq&&legal.some(m=>(m&127)===S.sel&&((m>>7)&127)===sq)){e.preventDefault();tryMove(S.sel,sq);return;}
+  if(p&&(p>>3)===userColor()&&C.side()===userColor()){
+    e.preventDefault();
+    const was=S.sel===sq;S.sel=sq;render();
+    const cell=cells[idxOf(sq)],orig=cell.querySelector('.pc');
+    const g=pieceSpan(p);g.classList.add('ghost');boardEl.appendChild(g);
+    const r=boardEl.getBoundingClientRect();g.style.left=(e.clientX-r.left)+'px';g.style.top=(e.clientY-r.top)+'px';
+    orig&&orig.classList.add('lifted');
+    drag={sq,was,x0:e.clientX,y0:e.clientY,moved:false,g,orig,hov:null,id:e.pointerId};
+    try{boardEl.setPointerCapture(e.pointerId);}catch(_){}
+  }else{if(S.sel>=0){S.sel=-1;render();}}
+});
+boardEl.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const r=boardEl.getBoundingClientRect();
+  drag.g.style.left=(e.clientX-r.left)+'px';drag.g.style.top=(e.clientY-r.top)+'px';
+  if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>5)drag.moved=true;
+  const sq=fromPoint(e.clientX,e.clientY);const c=sq>=0?cells[idxOf(sq)]:null;
+  if(drag.hov!==c){drag.hov&&drag.hov.classList.remove('hov');c&&drag.moved&&c.classList.add('hov');drag.hov=c;}
+});
+function endDrag(e,cancel){
+  if(!drag||e.pointerId!==drag.id)return;
+  const d=drag;drag=null;
+  d.g.remove();d.orig&&d.orig.classList.remove('lifted');d.hov&&d.hov.classList.remove('hov');
+  if(cancel){S.sel=-1;render();return;}
+  const sq=fromPoint(e.clientX,e.clientY);
+  if(d.edit){
+    if(sq===d.sq){if(!d.moved&&d.was){S.sel=-1;render();}return;}
+    if(!d.moved&&sq<0)return;
+    const p=S.E[d.sq];S.E[d.sq]=0;if(sq>=0)S.E[sq]=p;S.sel=-1;$('editmsg').textContent='';render();return;
+  }
+  if(sq===d.sq){if(!d.moved&&d.was){S.sel=-1;render();}return;}
+  if(sq>=0&&tryMove(d.sq,sq))return;
+  if(d.moved){S.sel=-1;render();}
+}
+boardEl.addEventListener('pointerup',e=>endDrag(e,false));
+boardEl.addEventListener('pointercancel',e=>endDrag(e,true));
+boardEl.addEventListener('contextmenu',e=>e.preventDefault());
+
+// ---- controls ----
+function setBot(c){audio();S.bot=c;S.flip=false;newGame();}
+$('botW').onclick=()=>setBot('w');
+$('botB').onclick=()=>setBot('b');
+$('newgame').onclick=()=>{audio();newGame();};
+$('overnew').onclick=()=>{audio();newGame();};
+$('over').addEventListener('click',e=>{if(e.target.id==='over'){S.over.seen=true;renderSide();}});
+$('takeback').onclick=()=>{audio();takeBack();};
+$('edit').onclick=()=>enterEdit();
+$('editdone').onclick=()=>finishEdit();
+$('editcancel').onclick=()=>cancelEdit();
+$('nextYou').onclick=()=>{S.eNext='you';renderSide();};
+$('nextBot').onclick=()=>{S.eNext='bot';renderSide();};
+$('flip').onclick=()=>{S.flip=!S.flip;render();save();};
+$('resign').onclick=()=>{if(S.over||!S.moves.length)return;S.token++;S.thinking=false;pending=null;S.over={title:'You resigned. The bot wins.',text:'Set up another game whenever you like.',res:userColor()?'1-0':'0-1'};render();save();};
+$('sound').onclick=()=>{S.sound=!S.sound;if(S.sound)audio();renderSide();save();};
+function pgn(){
+  const d=new Date();const ds=d.getFullYear()+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0');
+  const res=S.over?S.over.res:'*';
+  let h=`[Event "Casual game"]\n[Date "${ds}"]\n[White "${S.bot==='w'?'Bot 2400':'You'}"]\n[Black "${S.bot==='b'?'Bot 2400':'You'}"]\n[Result "${res}"]\n`+(S.fen?`[SetUp "1"]\n[FEN "${S.fen}"]\n`:'')+'\n';
+  let body='';const off=S.ply0&1,base=S.ply0>>1;if(off&&S.sans.length)body+=(base+1)+'... ';S.sans.forEach((s,i)=>{const k=i+off;if(k%2===0)body+=(base+k/2+1)+'. ';body+=s+' ';});
+  return h+body+res;
+}
+$('copypgn').onclick=()=>{
+  const t=pgn();const box=$('pgnbox');
+  const show=()=>{box.style.display='block';box.value=t;box.focus();box.select();$('copypgn').textContent='Select and copy below';};
+  try{navigator.clipboard.writeText(t).then(()=>{$('copypgn').textContent='Copied';setTimeout(()=>$('copypgn').textContent='Copy PGN',1600);},show);}catch(e){show();}
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.editing&&S.sel<0){cancelEdit();return;}if(e.key==='Escape'){if($('promo').classList.contains('on')){$('promo').classList.remove('on');S.sel=-1;render();}else if(S.sel>=0){S.sel=-1;render();}}});
+
+// ---- restore ----
+let restored=false;
+try{
+  const s=store&&JSON.parse(store.getItem('chess2400')||'null');
+  if(s&&(s.bot==='w'||s.bot==='b')){
+    S.bot=s.bot;S.flip=!!s.flip;S.sound=s.sound!==false;
+    S.op=(s.op&&C.OPS.some(o=>o.id===s.op&&o.side===(s.bot==='w'?0:1)))?s.op:pickOp();
+    S.prepOut=typeof s.prepOut==='number'?s.prepOut:-1;
+    if(s.fen){try{C.loadFen(s.fen);S.fen=s.fen;S.ply0=s.ply0|0;}catch(e){C.reset();}}
+    for(const u of (s.moves||[])){const m=C.fromUci(u);if(!m)break;S.sans.push(C.san(m));C.make(m);S.moves.push(u);}
+    if(S.moves.length){const u=S.moves[S.moves.length-1];const q=x=>(x.charCodeAt(0)-97)+(x.charCodeAt(1)-49)*16;S.last=[q(u.slice(0,2)),q(u.slice(2,4))];}
+    S.over=s.over||checkOver();if(S.over)S.over.seen=true;
+    restored=true;
+  }
+}catch(e){}
+if(!S.op)S.op=pickOp();
+render();
+if(!S.over&&C.side()!==userColor())askBot();
+}
+</script>
+</body>
+</html>
