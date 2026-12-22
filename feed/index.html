@@ -2451,21 +2451,21 @@ function botMove0(sanHist,opt){
   if(best0>MATE-300)return{move:res.move,score:best0,depth:D,kind:'mate'};
   // error modes, with rates measured from 2250-2400 rapid games
   const ph=plyNo<=20?0:plyNo<=60?1:2;
-  const pB=(opt.pB??TUNE.pB)*TUNE.bPh[ph],pM=(opt.pM??TUNE.pM)*TUNE.mPh[ph],pI=(opt.pI??TUNE.pI)*TUNE.iPh[ph];
+  const FM=opt.form??1,AT=opt.accT??TUNE.accT;curSharp=(opt.form?Math.pow(FM,-TUNE.formSharp)/TUNE.sharpNorm:1);const pB=(opt.pB??TUNE.pB)*TUNE.bPh[ph]*FM,pM=(opt.pM??TUNE.pM)*TUNE.mPh[ph]*FM,pI=(opt.pI??TUNE.pI)*TUNE.iPh[ph]*FM;
   let mode='normal',capHot=false;const u=rng();
   if(u<pB)mode='blunder';else if(u<pB+pM)mode='mistake';else if(u<pB+pM+pI)mode='inaccuracy';
   // per-game accuracy cap: when this game's accuracy so far, carried forward to a full-length game,
   // runs above the target, sometimes pick a natural-looking worse move instead
   const wb0=wpf(best0);
-  if(mode==='normal'&&TUNE.accT&&opt.accHist&&opt.accHist.length>=TUNE.capMin){
+  if(mode==='normal'&&AT&&opt.accHist&&opt.accHist.length>=TUNE.capMin){
     const nat0=TUNE.capNatW[Math.min(9,Math.floor(Math.abs(wb0-50)/5))];
     const h=opt.accHist.slice();h.push(nat0);
     const fill=wb0>=TUNE.capWin[1]?Math.max(TUNE.capFill,nat0):TUNE.capFill;
     while(h.length<TUNE.capLen)h.push(fill);
     const proj=gameAccEst(h);
-    const capP=(wb0>=TUNE.capWin[1]?1:TUNE.capEq)*Math.min(TUNE.capPmax,Math.max(0,(proj-TUNE.accT+TUNE.capRamp)/(2*TUNE.capRamp)));
-    capHot=proj>TUNE.accT+TUNE.capHotAt;
-    if(wb0>=TUNE.capWin[0]){if(rng()<capP)mode=wb0>=TUNE.capWin[1]?'cap':'capI';}else if(proj>TUNE.accT+TUNE.capLoseAt&&plyNo>=TUNE.capLosePly&&rng()<capP*TUNE.capLoseP){mode='capL';}
+    const capP=(wb0>=TUNE.capWin[1]?1:TUNE.capEq)*Math.min(TUNE.capPmax,Math.max(0,(proj-AT+TUNE.capRamp)/(2*TUNE.capRamp)));
+    capHot=proj>AT+TUNE.capHotAt;
+    if(wb0>=TUNE.capWin[0]){if(rng()<capP)mode=wb0>=TUNE.capWin[1]?'cap':'capI';}else if(wb0<TUNE.capDeepWin&&proj>AT+TUNE.capDeepAt&&plyNo>=TUNE.capLosePly){mode='capL';}else if(proj>AT+TUNE.capLoseAt&&plyNo>=TUNE.capLosePly&&rng()<capP*TUNE.capLoseP){mode='capL';}
   }
   const floor=mode==='normal'?best0-450:-INF+1;
   const list=scoreRoot(Math.max(1,D-1),floor,Math.max(400,time*0.8));
@@ -2476,15 +2476,15 @@ function botMove0(sanHist,opt){
   for(const e of list)e.d=wb-wpf(e.s);
   const lastTo=opt.lastTo??-1;
   if(mode!=='normal'){
-    const lo=mode==='mistake'?TUNE.mBand[0]:mode==='inaccuracy'?TUNE.iBand[0]:mode==='cap'?TUNE.capBand[0]:mode==='capI'?TUNE.capIBand[0]:mode==='capL'?TUNE.capLBand[0]:30,hi=mode==='mistake'?TUNE.mBand[1]:mode==='inaccuracy'?TUNE.iBand[1]:mode==='capI'?TUNE.capIBand[1]:mode==='capL'?TUNE.capLBand[1]:mode==='cap'?(wb>=85?TUNE.capBand[3]:wb>=TUNE.capWin[1]?TUNE.capBand[2]:TUNE.capBand[1]):75;
+    const lo=mode==='mistake'?TUNE.mBand[0]:mode==='inaccuracy'?TUNE.iBand[0]:mode==='cap'?TUNE.capBand[0]:mode==='capI'?TUNE.capIBand[0]:mode==='capL'?TUNE.capLBand[0]:30,hi=mode==='mistake'?TUNE.mBand[1]:mode==='inaccuracy'?TUNE.iBand[1]:mode==='capI'?TUNE.capIBand[1]:mode==='capL'?(wb0<TUNE.capDeepWin?TUNE.capDeepBand:TUNE.capLBand[1]):mode==='cap'?(wb>=85?TUNE.capBand[3]:wb>=TUNE.capWin[1]?TUNE.capBand[2]:TUNE.capBand[1]):75;
     let bad=list.filter(e=>e.d>=lo&&e.d<hi&&e.s>-MATE+300);
-    if(!bad.length&&(mode==='cap'||mode==='capI')&&capHot)bad=list.filter(e=>e.d>=lo&&e.d<TUNE.capWide&&e.s>-MATE+300);
+    if(!bad.length&&(mode==='cap'||mode==='capI'||(mode==='capL'&&wb0<TUNE.capDeepWin))&&(capHot||mode==='capL'))bad=list.filter(e=>e.d>=lo&&e.d<TUNE.capWide&&e.s>-MATE+300);
     if(bad.length){
       // only errors that look fine at a glance: a shallow look must rate them close to the best
       stopT=now()+600;stopped=false;
       const sh=new Map();let shBest=-INF;
       for(const m of lm){make(m);const v=-qs(-INF,INF,1);unmake();sh.set(m,v);if(v>shBest)shBest=v;}
-      const base=Math.min(shBest,evaluate());let fine=bad.filter(e=>sh.get(e.m)>=base-(mode==='cap'||mode==='capI'||mode==='capL'?TUNE.capGlance:TUNE.glance));if(!fine.length&&(mode==='cap'||mode==='capI'||mode==='capL'))fine=bad.slice();if(mode==='cap')fine=fine.filter(e=>wpf(e.s)>=Math.min(wb-TUNE.capBand[0],TUNE.capKeep));
+      const base=Math.min(shBest,evaluate());let fine=bad.filter(e=>sh.get(e.m)>=base-(mode==='cap'||mode==='capI'||mode==='capL'?TUNE.capGlance:mode==='blunder'?TUNE.bGlance:TUNE.glance));if(!fine.length&&(mode==='cap'||mode==='capI'||mode==='capL'))fine=bad.slice();if(mode==='cap')fine=fine.filter(e=>wpf(e.s)>=Math.min(wb-TUNE.capBand[0],TUNE.capKeep));
       if(fine.length){
         let tot=0;for(const e of fine){e.w=prior(e.m,lastTo,phase,plyNo)*Math.exp((sh.get(e.m)-shBest)/40);tot+=e.w;}
         let r=rng()*tot,pick=fine[0];for(const e of fine){r-=e.w;if(r<=0){pick=e;break;}}
@@ -2507,7 +2507,7 @@ function botMove0(sanHist,opt){
   for(const e of cands){r-=e.w;if(r<=0){pick=e;break;}}
   return{move:pick.m,score:best0,loss:pick.d,depth:D,kind:'human',cands:cands.length};
 }
-const TUNE={cont:35,rep:1,bookPow:2.5,timeMul:1.8,depthAdd:2,pB:0.012,pM:0.085,pI:0.07,bPh:[0.03,0.45,0.05],mPh:[0.15,0.6,1.2],iPh:[0.2,0.9,1.4],glance:100,Tw:1.0,TwOpen:0.7,W:[0.21, 0.152, -0.252, -1.022, -0.204, -0.246, -0.362, 0.265, 0.241, 0.451, 0.466, 0.028, 0.228, -0.126, -0.135, -0.126, 0.039, 0.168, -0.222, 0.149, -0.056, -0.024, 0.215, -0.208, 0.036, 0.16, 0.074, -0.082, 0.17],openExtra:0.43,sharp:3.3,sharpOpen:5,aggr:0.15,chkK:-11,nCut:10,iBand:[8,18],mBand:[16,30],accT:90.0,capRamp:0.8,capNat:96,capFill:95,capLen:40,capMin:4,capPmax:0.8,capAdj:3,capBand:[4,8,14,22],capNatW:[96,91.5,91.5,91.5,93,94.5,94.5,98,99.5,100],capWin:[45,62],capEq:1,capGlance:250,capKeep:65,capIBand:[6,12],capWide:20,capHotAt:0.5,capLoseAt:1.0,capLosePly:30,capLoseP:0.6,capLBand:[2,6]};
+const TUNE={cont:35,rep:1,bookPow:2.5,timeMul:1.8,depthAdd:2,pB:0.012,pM:0.085,pI:0.07,bPh:[0.03,1.5,1.0],mPh:[0.15,0.45,1.0],iPh:[0.25,1.6,1.8],glance:100,bGlance:220,Tw:1.0,TwOpen:0.7,W:[0.21, 0.152, -0.252, -1.022, -0.204, -0.246, -0.362, 0.265, 0.241, 0.451, 0.466, 0.028, 0.228, -0.126, -0.135, -0.126, 0.039, 0.168, -0.222, 0.149, -0.056, -0.024, 0.215, -0.208, 0.036, 0.16, 0.074, -0.082, 0.17],openExtra:0.43,sharp:3.3,sharpOpen:5,aggr:0.15,chkK:-11,nCut:10,iBand:[6,14],mBand:[16,30],accT:90.0,formSd:0.8,badP:0.12,badLo:1.5,badHi:2.5,sharpNorm:1.032,capDeepWin:15,capDeepBand:10,capDeepAt:0.5,formSharp:0.5,accTSpread:4,capRamp:0.8,capNat:96,capFill:95,capLen:40,capMin:4,capPmax:0.8,capAdj:3,capBand:[4,8,14,22],capNatW:[96,91.5,91.5,91.5,93,94.5,94.5,98,99.5,100],capWin:[45,62],capEq:1,capGlance:250,capKeep:65,capIBand:[6,12],capWide:20,capHotAt:0.5,capLoseAt:1.0,capLosePly:30,capLoseP:0.6,capLBand:[2,6]};
 
 const FEAT_NAMES=['newAtt','aheadCap','rookPawn','dq','d2','d','dcp','cap','recap','check','castle','promo','pN','pB','pR','pQ','pK','fwd','back','dist','kpush','edgeN','develop','kmove','gain','fromAtt','toAtt','qEarly','pawnCenter'];
 function feat(e,best,lastTo,phase,plyNo){
@@ -2526,10 +2526,11 @@ function feat(e,best,lastTo,phase,plyNo){
     (t===N&&((to&7)===0||(to&7)===7))?1:0,((t===N||t===B)&&fr===0&&plyNo<30)?1:0,(t===K&&!(fl&4)&&phase>=10)?1:0,
     v?Math.max(0,(OV[v]-OV[t])/100):0,fromAtt,toAtt,(t===Q&&plyNo<16)?1:0,(t===P&&((to&7)===3||(to&7)===4)&&plyNo<20)?1:0];
 }
+let curSharp=1;
 function likeW(e,best,lastTo,phase,plyNo){
   const f=feat(e,best,lastTo,phase,plyNo);let z=0;
   for(let i=0;i<f.length;i++)z+=TUNE.W[i]*f[i];
-  z*=(plyNo<=20&&TUNE.sharpOpen)?TUNE.sharpOpen:TUNE.sharp;
+  z*=((plyNo<=20&&TUNE.sharpOpen)?TUNE.sharpOpen:TUNE.sharp)*curSharp;
   if(TUNE.aggr){const to=(e.m>>7)&127,ek=kingSq[side^1];const near=Math.max(Math.abs((to>>4)-(ek>>4)),Math.abs((to&7)-(ek&7)))<=2?1:0;z+=TUNE.aggr*((TUNE.chkK??1)*f[9]+f[17]+1.5*near);}
   return Math.exp(Math.max(-30,Math.min(30,z)));
 }
@@ -2543,6 +2544,7 @@ function moveAccEst(kind,d,sc){
   if(kind==='cap')return Math.min(nat,a+TUNE.capAdj);
   return d<1?nat:Math.min(nat,a-6);
 }
+function gameStyle(r){r=r||Math.random;const bad=r()<TUNE.badP;const f=bad?TUNE.badLo+(TUNE.badHi-TUNE.badLo)*r():(1-TUNE.badP*(TUNE.badLo+TUNE.badHi)/2)/(1-TUNE.badP);const u=r();return{form:f,accT:TUNE.accT-TUNE.accTSpread*u*u};}
 function gameAccEst(accs){
   let sa=0,sh=0;for(const x of accs){const a=Math.max(1,Math.min(100,x));sa+=a;sh+=1/a;}
   const n=accs.length;return n?(sa/n+n/sh)/2:100;
@@ -2584,7 +2586,7 @@ X.legalMoves=legalMoves;X.make=make;X.unmake=unmake;X.san=san;X.uci=uci;X.fromUc
 X.inCheck=inCheck;X.piece=s=>board[s];X.side=()=>side;X.half=()=>half;X.repCount=repCount;X.insufficient=insufficient;
 X.evaluate=evaluate;X.think=think;X.botMove=botMove;X.sqName=sqName;X.bookLines=bookLines;X.gen=gen;
 X.perft=function perft(d){if(d===0)return 1;const a=new Int32Array(256);const n=gen(a,false);let c=0;for(let i=0;i<n;i++){if(make(a[i])){c+=perft(d-1);unmake();}}return c;};
-X.hash=()=>[hlo,hhi];X.TUNE=TUNE;X.gameAccEst=gameAccEst;X.gradeMove=gradeMove;X.kingSq=c=>kingSq[c];
+X.hash=()=>[hlo,hhi];X.TUNE=TUNE;X.gameAccEst=gameAccEst;X.gameStyle=gameStyle;X.gradeMove=gradeMove;X.kingSq=c=>kingSq[c];
 }
 
 
@@ -2598,7 +2600,7 @@ function workerMain(){
       postMessage({grade:true,key:d.key,san:d.san,gid:d.gid,acc});return;
     }
     for(const u of d.moves)C.make(C.fromUci(u));
-    const r=C.botMove(d.sans,{time:d.time,lastTo:d.lastTo,op:d.op,noBook:d.noBook,ply0:d.ply0,accHist:d.accHist});
+    const r=C.botMove(d.sans,{time:d.time,lastTo:d.lastTo,op:d.op,noBook:d.noBook,ply0:d.ply0,accHist:d.accHist,form:d.form,accT:d.accT});
     postMessage({token:d.token,uci:r?C.uci(r.move):null,score:r?r.score:0,kind:r?r.kind:'',prep:!!(r&&r.prep),est:r?r.est||0:0});
   };
 }
@@ -2610,7 +2612,7 @@ const GLY={1:'♟',2:'♞',3:'♝',4:'♜',5:'♛',6:'♚'};
 const VS='︎';
 const S={bot:'b',moves:[],sans:[],over:null,flip:false,sel:-1,thinking:false,token:0,last:null,bad:0,sound:true,op:null,fen:null,ply0:0,prepOut:-1,editing:false,E:null,eNext:'you',loss:{},lossBase:[],gr:{},gid:1};
 let store=null;try{store=window.localStorage;}catch(e){}
-function save(){try{store&&store.setItem('chess2400',JSON.stringify({bot:S.bot,moves:S.moves,flip:S.flip,sound:S.sound,over:S.over,op:S.op,fen:S.fen,ply0:S.ply0,prepOut:S.prepOut,loss:S.loss,lossBase:S.lossBase,gr:S.gr}));}catch(e){}}
+function save(){try{store&&store.setItem('chess2400',JSON.stringify({bot:S.bot,moves:S.moves,flip:S.flip,sound:S.sound,over:S.over,op:S.op,fen:S.fen,ply0:S.ply0,prepOut:S.prepOut,loss:S.loss,lossBase:S.lossBase,gr:S.gr,sty:S.sty}));}catch(e){}}
 
 // ---- worker ----
 let worker=null;
@@ -2853,7 +2855,7 @@ function askBot(){
   const time=650+Math.random()*900;
   const t0=Date.now();
   const lastTo=S.last?S.last[1]:-1;
-  const msg={moves:S.moves.slice(),sans:S.sans.slice(),token:tok,time,lastTo,op:S.op,noBook:!!S.fen,ply0:S.ply0,fen:S.fen,accHist:accHist()};
+  const msg={moves:S.moves.slice(),sans:S.sans.slice(),token:tok,time,lastTo,op:S.op,noBook:!!S.fen,ply0:S.ply0,fen:S.fen,accHist:accHist(),form:S.sty?S.sty.form:1,accT:S.sty?S.sty.accT:undefined};
   // thinking time shaped like real 10-minute games (longest in the middlegame), scaled well down so play stays brisk
   const ply=S.ply0+S.sans.length,med=ply<20?2.0:ply<60?7.2:2.9;
   const g=Math.sqrt(-2*Math.log(Math.random()+1e-9))*Math.cos(2*Math.PI*Math.random());
@@ -2864,7 +2866,7 @@ function askBot(){
     if(tok!==S.token)return;
     if(!B2){B2={};chessCore(B2);}
     if(msg.fen)B2.loadFen(msg.fen);else B2.reset();for(const u of msg.moves)B2.make(B2.fromUci(u));
-    const r=B2.botMove(msg.sans,{time:Math.min(time,900),lastTo,op:msg.op,noBook:msg.noBook,ply0:msg.ply0,accHist:msg.accHist});
+    const r=B2.botMove(msg.sans,{time:Math.min(time,900),lastTo,op:msg.op,noBook:msg.noBook,ply0:msg.ply0,accHist:msg.accHist,form:msg.form,accT:msg.accT});
     onBot({token:tok,uci:r?B2.uci(r.move):null,score:r?r.score:0,kind:r?r.kind:'',prep:!!(r&&r.prep),est:r?r.est||0:0});
   },60);
 }
@@ -2914,7 +2916,7 @@ function showPromo(ms){
 function newGame(){
   S.token++;S.thinking=false;pending=null;
   C.reset();S.moves=[];S.sans=[];S.over=null;S.sel=-1;S.last=null;S.bad=0;
-  S.fen=null;S.ply0=0;S.prepOut=-1;S.editing=false;S.E=null;S.op=pickOp();S.loss={};S.lossBase=[];S.gr={};S.gid++;
+  S.fen=null;S.ply0=0;S.prepOut=-1;S.editing=false;S.E=null;S.op=pickOp();S.loss={};S.lossBase=[];S.gr={};S.gid++;S.sty=C.gameStyle();
   $('promo').classList.remove('on');
   render();save();
   if(C.side()!==userColor())askBot();
@@ -3035,6 +3037,7 @@ try{
     S.op=(s.op&&C.OPS.some(o=>o.id===s.op&&o.side===(s.bot==='w'?0:1)))?s.op:pickOp();
     S.prepOut=typeof s.prepOut==='number'?s.prepOut:-1;
     if(s.loss&&typeof s.loss==='object')for(const k of Object.keys(s.loss))if(typeof s.loss[k]==='number')S.loss[k]=s.loss[k];
+    if(s.sty&&typeof s.sty.form==='number'&&typeof s.sty.accT==='number')S.sty={form:Math.max(0.3,Math.min(3,s.sty.form)),accT:Math.max(80,Math.min(90,s.sty.accT))};
     if(Array.isArray(s.lossBase))S.lossBase=s.lossBase.filter(x=>typeof x==='number');
     if(s.gr&&typeof s.gr==='object')for(const k of Object.keys(s.gr))if(typeof s.gr[k]==='number')S.gr[k]=s.gr[k];
     if(s.fen){try{C.loadFen(s.fen);S.fen=s.fen;S.ply0=s.ply0|0;}catch(e){C.reset();}}
@@ -3044,7 +3047,7 @@ try{
     restored=true;
   }
 }catch(e){}
-if(!S.op)S.op=pickOp();
+if(!S.op)S.op=pickOp();if(!S.sty||typeof S.sty.form!=='number')S.sty=C.gameStyle();
 render();
 if(!S.over&&C.side()!==userColor())askBot();
 }
