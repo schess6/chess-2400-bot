@@ -1,6 +1,6 @@
 {
- "build": 5,
- "label": "artifact 1797957777-b137",
+ "build": 6,
+ "label": "artifact 1797968155-8727",
  "files": {
   "fonts/029a01e5155c.woff2": {
    "sha256": "b2b0a656e1a3470148e74a10099eed88b5372a5faf4b3e8a3fbee258ffce1520",
@@ -59,8 +59,8 @@
    "size": 7589
   },
   "index.html": {
-   "sha256": "10622274866fde8ffad4338f51af314f9ac57718d68c7d14d7d417e7471e70e2",
-   "size": 156563
+   "sha256": "afabc52b679c2f02e4061c37ea52ce60b60ba030416c6f076583348e32fb8f32",
+   "size": 156741
   }
  }
 }
