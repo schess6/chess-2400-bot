@@ -2610,7 +2610,7 @@ const $=id=>document.getElementById(id);
 const boardEl=$('board');
 const GLY={1:'♟',2:'♞',3:'♝',4:'♜',5:'♛',6:'♚'};
 const VS='︎';
-const S={bot:'b',moves:[],sans:[],over:null,flip:false,sel:-1,thinking:false,token:0,last:null,bad:0,sound:true,op:null,fen:null,ply0:0,prepOut:-1,editing:false,E:null,eNext:'you',loss:{},lossBase:[],gr:{},gid:1};
+const S={bot:'b',moves:[],sans:[],over:null,flip:true,sel:-1,thinking:false,token:0,last:null,bad:0,sound:true,op:null,fen:null,ply0:0,prepOut:-1,editing:false,E:null,eNext:'you',loss:{},lossBase:[],gr:{},gid:1};
 let store=null;try{store=window.localStorage;}catch(e){}
 function save(){try{store&&store.setItem('chess2400',JSON.stringify({bot:S.bot,moves:S.moves,flip:S.flip,sound:S.sound,over:S.over,op:S.op,fen:S.fen,ply0:S.ply0,prepOut:S.prepOut,loss:S.loss,lossBase:S.lossBase,gr:S.gr,sty:S.sty}));}catch(e){}}
 
@@ -2999,7 +2999,7 @@ boardEl.addEventListener('pointercancel',e=>endDrag(e,true));
 boardEl.addEventListener('contextmenu',e=>e.preventDefault());
 
 // ---- controls ----
-function setBot(c){audio();S.bot=c;S.flip=false;newGame();}
+function setBot(c){audio();S.bot=c;S.flip=true;newGame();}
 $('botW').onclick=()=>setBot('w');
 $('botB').onclick=()=>setBot('b');
 $('newgame').onclick=()=>{audio();newGame();};
